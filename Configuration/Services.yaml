@@ -1,0 +1,11 @@
+services:
+  _defaults:
+    autowire: true
+    autoconfigure: true
+    public: false
+
+  Fastdesign\FicmsMedia\:
+    resource: '../Classes/*'
+
+  Fastdesign\FicmsMedia\Controller\MediaController:
+    public: true

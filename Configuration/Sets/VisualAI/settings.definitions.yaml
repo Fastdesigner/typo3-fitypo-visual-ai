@@ -1,0 +1,15 @@
+categories:
+  fitypo:
+    label: fiTypo Visual AI
+
+settings:
+  fitypo.companyName:
+    label: Unternehmensname
+    category: fitypo
+    type: string
+    default: ''
+  fitypo.companyDescription:
+    label: Unternehmen und Angebot für die Bildanalyse
+    category: fitypo
+    type: text
+    default: ''

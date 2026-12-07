@@ -1,0 +1,149 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Fastdesign\FicmsMedia\Media;
+
+use RuntimeException;
+use TYPO3\CMS\Core\Core\Environment;
+use TYPO3\CMS\Core\Http\RequestFactory;
+
+final readonly class ApiClient
+{
+    private const API = 'https://api.ficms.de';
+
+    public function __construct(private RequestFactory $http) {}
+
+    public function status(): string
+    {
+        if ($this->token() === '') {
+            return 'unconfigured';
+        }
+        try {
+            [$status, $data] = $this->request('GET', '/v1/status', ['timeout' => 5]);
+        } catch (\Exception) {
+            return 'unavailable';
+        }
+        if ($status === 401) {
+            return 'unauthorized';
+        }
+        if ($status !== 200 || !is_array($data['services'] ?? null)) {
+            return 'unavailable';
+        }
+        return !empty($data['services']['vision']['active']) ? 'active' : 'inactive';
+    }
+
+    public function connect(#[\SensitiveParameter] string $token, array $siteHosts): bool
+    {
+        if (!preg_match('/^[a-zA-Z0-9._~-]{20,256}$/D', $token)) {
+            return false;
+        }
+        try {
+            [$status, $data] = $this->request('GET', '/v1/status?fields=installation_id,services,domains', ['timeout' => 8], $token);
+        } catch (\Exception) {
+            return false;
+        }
+        if ($status !== 200 || !is_string($data['installation_id'] ?? null)
+            || !is_array($data['domains'] ?? null) || !array_intersect($siteHosts, $data['domains'])) {
+            return false;
+        }
+        $target = Environment::getConfigPath() . '/system/ficms-media-token';
+        $temporary = tempnam(dirname($target), '.ficms-');
+        if ($temporary === false) {
+            return false;
+        }
+        try {
+            return chmod($temporary, 0600) && file_put_contents($temporary, $token . PHP_EOL, LOCK_EX) === strlen($token) + 1
+                && rename($temporary, $target);
+        } finally {
+            if (is_file($temporary)) {
+                unlink($temporary);
+            }
+        }
+    }
+
+    public function activate(string $domain, #[\SensitiveParameter] string $code): bool
+    {
+        $key = (string)($GLOBALS['TYPO3_CONF_VARS']['SYS']['encryptionKey'] ?? '');
+        if ($domain === '' || $key === '' || !is_writable(Environment::getConfigPath() . '/system')) {
+            return false;
+        }
+        try {
+            $response = $this->http->request(self::API . '/v1/sites/activation-code/redeem', 'POST', [
+                'headers' => ['Accept' => 'application/json'],
+                'json' => [
+                    'domain' => $domain,
+                    'code' => $code,
+                    'retry_key' => hash_hmac('sha256', 'fitypo-activation:' . $domain, $key),
+                ],
+                'http_errors' => false,
+                'allow_redirects' => false,
+                'connect_timeout' => 5,
+                'timeout' => 8,
+            ]);
+            $data = json_decode((string)$response->getBody(), true);
+        } catch (\Exception) {
+            return false;
+        }
+        return $response->getStatusCode() === 200 && is_string($data['installation_token'] ?? null)
+            && $this->connect($data['installation_token'], [$domain]);
+    }
+
+    public function startAnalysis(string $key, int $reference, array $context, string $image): string
+    {
+        $base = rtrim((string)$context['site'], '/');
+        if (parse_url($base, PHP_URL_SCHEME) !== 'https' || parse_url($base, PHP_URL_PATH) !== null) {
+            throw new RuntimeException('The site must have an HTTPS root URL.');
+        }
+        [$status, $data] = $this->request('POST', '/v1/ai/runs', [
+            'timeout' => 15,
+            'json' => [
+                'task' => 'vision', 'service' => 'vision', 'id' => $key,
+                'mcp' => ['url' => $base . '/ficms-media/mcp', 'headers' => ['Authorization' => 'Bearer ' . $key . '.' . $this->analysisProof($key)]],
+                'callback' => $base . '/webhook/ai-run',
+                'data' => ['variables' => ['id' => $reference, 'site_url' => $base]],
+                'options' => ['immediate' => true, 'store' => false],
+                'input' => [['role' => 'user', 'content' => [
+                    ['type' => 'input_image', 'image_url' => $image],
+                    ['type' => 'input_text', 'text' => Analysis::GUIDANCE . "\n\n" . json_encode(array_diff_key($context, ['guidance' => true]), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)],
+                ]]],
+            ],
+        ]);
+        if ($status !== 202 || !preg_match('/^run_[a-f0-9]{24}$/D', $data['run'] ?? '')) {
+            throw new RuntimeException('Unable to start analysis.', $status);
+        }
+        return $data['run'];
+    }
+
+    public function analysisProof(string $key): string
+    {
+        $token = $this->token();
+        return $token === '' ? '' : hash_hmac('sha256', 'typo3-analysis:' . $key, $token);
+    }
+
+    public function verifyCallback(string $time, string $payload, string $signature): bool
+    {
+        $token = $this->token();
+        return $token !== '' && ctype_digit($time) && abs(time() - (int)$time) <= 300
+            && hash_equals(hash_hmac('sha256', $time . "\n" . $payload, hash_hmac('sha256', 'ficms-ai-run', $token)), $signature);
+    }
+
+    private function request(string $method, string $path, array $options, #[\SensitiveParameter] ?string $token = null): array
+    {
+        $token ??= $this->token();
+        if ($token === '') {
+            throw new RuntimeException('fiCMS installation token is missing.');
+        }
+        $options['headers'] = ['Authorization' => 'Bearer ' . $token, 'Accept' => 'application/json'] + ($options['headers'] ?? []);
+        $options += ['http_errors' => false, 'allow_redirects' => false, 'connect_timeout' => 5];
+        $response = $this->http->request(self::API . $path, $method, $options);
+        return [$response->getStatusCode(), json_decode((string)$response->getBody(), true, 64) ?? []];
+    }
+
+    private function token(): string
+    {
+        $file = Environment::getConfigPath() . '/system/ficms-media-token';
+        $token = is_readable($file) ? trim((string)file_get_contents($file)) : '';
+        return preg_match('/^[a-zA-Z0-9._~-]{20,256}$/D', $token) ? $token : '';
+    }
+}

@@ -1,0 +1,48 @@
+<html xmlns:f="http://typo3.org/ns/TYPO3/CMS/Fluid/ViewHelpers" xmlns:be="http://typo3.org/ns/TYPO3/CMS/Backend/ViewHelpers" data-namespace-typo3-fluid="true">
+<figure class="ficms-image" id="fi-image-{reference.id}" data-live="state" data-state="{reference.state}" data-optimized="{f:if(condition: reference.optimized, then: 'yes', else: 'no')}">
+    <button type="button" class="ficms-image__open" commandfor="fi-detail-{reference.id}" command="show-modal" aria-label="{reference.filename} vergrößern">
+        <span class="ficms-image__preview">
+            <be:thumbnail src="{reference.id}" treatIdAsReference="true" context="Image.CropScaleMask"
+                          maxWidth="720" maxHeight="540" alt="" loading="lazy" />
+            <span id="fi-saving-{reference.id}" data-live><f:if condition="{reference.saving}">
+                <span class="ficms-image__saving">−{reference.saving} %<span class="visually-hidden"> Dateigröße</span></span>
+            </f:if></span>
+        </span>
+    </button>
+    <figcaption class="ficms-image__caption" id="fi-caption-{reference.id}" data-live>
+        <f:switch expression="{reference.state}">
+            <f:case value="described">{reference.alt}</f:case>
+            <f:case value="unsupported"><span class="ficms-image__note">{reference.filename}: Bildformat wird nicht beschrieben</span></f:case>
+            <f:case value="failed"><span class="ficms-image__note">{reference.filename}: konnte nicht beschrieben werden</span></f:case>
+            <f:defaultCase><span class="ficms-image__pending" aria-hidden="true"></span><span class="visually-hidden">{reference.filename}: Beschreibung folgt</span></f:defaultCase>
+        </f:switch>
+    </figcaption>
+    <dialog class="ficms-detail" id="fi-detail-{reference.id}" aria-labelledby="fi-detail-title-{reference.id}" closedby="any">
+        <div class="ficms-detail__image">
+            <be:thumbnail src="{reference.id}" treatIdAsReference="true" context="Image.CropScaleMask"
+                          maxWidth="1440" maxHeight="1080" alt="" loading="lazy" />
+        </div>
+        <div class="ficms-detail__body">
+            <h2 class="ficms-panel__title" id="fi-detail-title-{reference.id}">{reference.filename}</h2>
+            <dl class="ficms-detail__facts" id="fi-detail-facts-{reference.id}" data-live>
+                <dt>Alt-Text</dt>
+                <f:switch expression="{reference.state}">
+                    <f:case value="described"><dd class="ficms-detail__alt">{reference.alt}</dd></f:case>
+                    <f:case value="unsupported"><dd>Bildformat wird nicht beschrieben</dd></f:case>
+                    <f:case value="failed"><dd>Konnte nicht beschrieben werden</dd></f:case>
+                    <f:defaultCase><dd>Beschreibung folgt</dd></f:defaultCase>
+                </f:switch>
+                <f:if condition="{reference.before}"><dt>Vorher</dt><dd>{reference.before}</dd></f:if>
+                <f:if condition="{reference.tags}">
+                    <dt>Kategorien</dt>
+                    <dd><ul class="ficms-detail__tags"><f:for each="{reference.tags}" as="tag"><li>{tag}</li></f:for></ul></dd>
+                </f:if>
+                <f:if condition="{reference.context.heading}"><dt>Überschrift am Bild</dt><dd>{reference.context.heading}</dd></f:if>
+                <f:if condition="{reference.context.section}"><dt>Text am Bild</dt><dd>{reference.context.section}</dd></f:if>
+                <f:if condition="{reference.sizes}"><dt>Dateigröße</dt><dd>{reference.sizes} (−{reference.saving} %)</dd></f:if>
+            </dl>
+        </div>
+        <form method="dialog"><button class="ficms-detail__close" aria-label="Schließen">×</button></form>
+    </dialog>
+</figure>
+</html>
