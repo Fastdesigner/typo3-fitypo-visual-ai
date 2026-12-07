@@ -7,7 +7,8 @@ namespace Fastdesign\FitypoMedia\Media;
 /**
  * Reports the fiCompress queue to the fiCMS API in the heartbeat format of a fiCMS installation,
  * so the fiCompress runner selects this site like any other with an open media backlog.
- * It is sent on every contact from fiCompress; its time tells fiCRM when to look in again.
+ * It is sent on every contact from fiCompress. TYPO3 runs no cron for fiTypo, so the report
+ * asks to be woken: once it is older than the API's refresh interval, fiCompress looks in again.
  */
 final readonly class Heartbeat
 {
@@ -16,7 +17,7 @@ final readonly class Heartbeat
     public function report(): void
     {
         $this->api->heartbeat(['metering' => ['v' => 1, 'data' => ['media' => [
-            'unit' => 'image', 'done' => $this->compression->done(), 'demand' => $this->compression->demand(),
+            'unit' => 'image', 'wake' => true, 'done' => $this->compression->done(), 'demand' => $this->compression->demand(),
         ]]]]);
     }
 }
