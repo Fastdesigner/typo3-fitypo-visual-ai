@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Fastdesign\FicmsMedia\Media;
+namespace Fastdesign\FitypoMedia\Media;
 
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\DBAL\ArrayParameterType;
@@ -18,7 +18,7 @@ use TYPO3\CMS\Core\Resource\StorageRepository;
 
 final readonly class Compression
 {
-    private const TABLE = 'tx_ficmsmedia_compress';
+    private const TABLE = 'tx_fitypomedia_compress';
     public const MAX_BYTES = 10_000_000;
 
     public function __construct(private ConnectionPool $database, private ResourceFactory $files, private StorageRepository $storage) {}
@@ -146,7 +146,7 @@ final readonly class Compression
         if ($zip === '' || strlen($zip) > 31_391_744 || !class_exists(\ZipArchive::class)) {
             return ['result' => false, 'error' => 'zip_invalid'];
         }
-        $path = tempnam(Environment::getVarPath(), 'ficms-zip-');
+        $path = tempnam(Environment::getVarPath(), 'fitypo-zip-');
         if ($path === false || file_put_contents($path, $zip, LOCK_EX) !== strlen($zip)) {
             return ['result' => false, 'error' => 'zip_store_failed'];
         }
@@ -211,14 +211,14 @@ final readonly class Compression
     {
         $storage = $this->storage->getDefaultStorage() ?? throw new RuntimeException('No default file storage.');
         $root = $storage->getFolder('/user_upload/');
-        $folder = $storage->hasFolderInFolder('ficms-optimized', $root)
-            ? $storage->getFolderInFolder('ficms-optimized', $root)
-            : $storage->createFolder('ficms-optimized', $root);
-        $name = 'ficms-' . $original->getUid() . '-' . substr($hash, 0, 20) . '.avif';
+        $folder = $storage->hasFolderInFolder('fitypo-optimized', $root)
+            ? $storage->getFolderInFolder('fitypo-optimized', $root)
+            : $storage->createFolder('fitypo-optimized', $root);
+        $name = 'fitypo-' . $original->getUid() . '-' . substr($hash, 0, 20) . '.avif';
         if ($folder->hasFile($name)) {
             return $folder->getFile($name);
         }
-        $temporary = tempnam(Environment::getVarPath(), 'ficms-avif-');
+        $temporary = tempnam(Environment::getVarPath(), 'fitypo-avif-');
         if ($temporary === false || file_put_contents($temporary, $bytes, LOCK_EX) !== strlen($bytes)) {
             throw new RuntimeException('Unable to stage AVIF.');
         }

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Fastdesign\FicmsMedia\Media;
+namespace Fastdesign\FitypoMedia\Media;
 
 use TYPO3\CMS\Core\Site\Entity\Site;
 

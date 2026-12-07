@@ -2,10 +2,11 @@
 
 declare(strict_types=1);
 
-namespace Fastdesign\FicmsMedia\Middleware;
+namespace Fastdesign\FitypoMedia\Middleware;
 
-use Fastdesign\FicmsMedia\Media\Analysis;
-use Fastdesign\FicmsMedia\Media\ApiClient;
+use Fastdesign\FitypoMedia\Media\Analysis;
+use Fastdesign\FitypoMedia\Media\ApiClient;
+use Fastdesign\FitypoMedia\Media\Work;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Server\MiddlewareInterface;
@@ -15,12 +16,12 @@ use TYPO3\CMS\Core\Http\Response;
 
 final readonly class AnalysisBridge implements MiddlewareInterface
 {
-    public function __construct(private Analysis $analysis, private ApiClient $api) {}
+    public function __construct(private Analysis $analysis, private ApiClient $api, private Work $work) {}
 
     public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
     {
         $path = $request->getUri()->getPath();
-        if (!in_array($path, ['/ficms-media/mcp', '/webhook/ai-run'], true)) {
+        if (!in_array($path, ['/fitypo-media/mcp', '/webhook/ai-run'], true)) {
             return $handler->handle($request);
         }
         if ($request->getMethod() !== 'POST') {
@@ -42,6 +43,9 @@ final readonly class AnalysisBridge implements MiddlewareInterface
             $status = $payload['status'] ?? '';
             if (is_string($key) && preg_match('/^[a-f0-9]{48}$/D', $key) && is_string($status)) {
                 $this->analysis->finished($key, $status);
+                if (in_array($status, ['completed', 'failed', 'cancelled'], true)) {
+                    $this->work->continueAnalysis();
+                }
             }
             return new Response(null, 204);
         }
@@ -58,7 +62,7 @@ final readonly class AnalysisBridge implements MiddlewareInterface
         $reply = ['jsonrpc' => '2.0', 'id' => $payload['id']];
         if ($method === 'initialize') {
             $result = ['protocolVersion' => $params['protocolVersion'] ?? '2025-03-26',
-                'capabilities' => ['tools' => new \stdClass()], 'serverInfo' => ['name' => 'ficms-media-typo3', 'version' => '0.2']];
+                'capabilities' => ['tools' => new \stdClass()], 'serverInfo' => ['name' => 'fitypo-media-typo3', 'version' => '0.2']];
         } elseif ($method === 'ping') {
             $result = new \stdClass();
         } elseif ($method === 'tools/list') {

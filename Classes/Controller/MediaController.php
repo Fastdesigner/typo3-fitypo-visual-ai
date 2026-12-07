@@ -2,15 +2,16 @@
 
 declare(strict_types=1);
 
-namespace Fastdesign\FicmsMedia\Controller;
+namespace Fastdesign\FitypoMedia\Controller;
 
-use Fastdesign\FicmsMedia\Media\ApiClient;
-use Fastdesign\FicmsMedia\Media\Analysis;
-use Fastdesign\FicmsMedia\Media\Compression;
-use Fastdesign\FicmsMedia\Media\ImageProgress;
-use Fastdesign\FicmsMedia\Media\PageMedia;
-use Fastdesign\FicmsMedia\Media\Statistics;
-use Fastdesign\FicmsMedia\Media\Tagging;
+use Fastdesign\FitypoMedia\Media\ApiClient;
+use Fastdesign\FitypoMedia\Media\Analysis;
+use Fastdesign\FitypoMedia\Media\Compression;
+use Fastdesign\FitypoMedia\Media\ImageProgress;
+use Fastdesign\FitypoMedia\Media\PageMedia;
+use Fastdesign\FitypoMedia\Media\Statistics;
+use Fastdesign\FitypoMedia\Media\Tagging;
+use Fastdesign\FitypoMedia\Media\Work;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use TYPO3\CMS\Backend\Routing\UriBuilder;
@@ -22,7 +23,7 @@ use TYPO3\CMS\Core\Page\AssetCollector;
 
 final readonly class MediaController
 {
-    private const ROUTE = 'web_ficms_media';
+    private const ROUTE = 'web_fitypo_media';
 
     public function __construct(
         private ModuleTemplateFactory $templates,
@@ -35,6 +36,7 @@ final readonly class MediaController
         private AssetCollector $assets,
         private Statistics $statistics,
         private Tagging $tagging,
+        private Work $work,
     ) {}
 
     public function handle(ServerRequestInterface $request): ResponseInterface
@@ -45,7 +47,8 @@ final readonly class MediaController
         }
         $query = $request->getQueryParams();
         $pageId = filter_var($query['id'] ?? 0, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: 0;
-        $status = $this->api->status();
+        $access = $this->api->access();
+        $status = $access['status'];
         $needsActivation = in_array($status, ['unconfigured', 'inactive', 'unauthorized'], true);
         $setup = $needsActivation || ($status !== 'active' && isset($query['setup']));
         if (!$setup && $pageId === 0) {
@@ -72,6 +75,8 @@ final readonly class MediaController
                 $connected = is_string($code) && preg_match('/^[0-9]{6}$/D', $code)
                     && $this->api->activate($domain, $code);
                 if ($connected) {
+                    // The first step queues the images and reports them, so fiCompress takes over at once.
+                    $this->work->step();
                     return new RedirectResponse($url, 303);
                 }
                 $setupFailed = true;
@@ -80,11 +85,11 @@ final readonly class MediaController
             }
         }
 
-        $this->assets->addStyleSheet('ficms-media-brand', 'EXT:ficms_media/Resources/Public/Css/onboarding.css');
+        $this->assets->addStyleSheet('fitypo-media-brand', 'EXT:fitypo_media/Resources/Public/Css/onboarding.css');
         $siteRoots = [];
         if (!$setup) {
-            $this->assets->addStyleSheet('ficms-media-workspace', 'EXT:ficms_media/Resources/Public/Css/media.css');
-            $this->assets->addJavaScript('ficms-media-progress', 'EXT:ficms_media/Resources/Public/JavaScript/media.js', ['type' => 'module']);
+            $this->assets->addStyleSheet('fitypo-media-workspace', 'EXT:fitypo_media/Resources/Public/Css/media.css');
+            $this->assets->addJavaScript('fitypo-media-progress', 'EXT:fitypo_media/Resources/Public/JavaScript/media.js', ['type' => 'module']);
         }
         if (!$setup && empty($context['references'])) {
             foreach ($this->media->siteRoots() as $root) {
@@ -102,7 +107,7 @@ final readonly class MediaController
             $tags = $this->tagging->forFiles($files);
             foreach ($context['references'] as &$reference) {
                 $reference += ImageProgress::forReference(
-                    $reference, $analyses[$reference['id']] ?? null, $compressions[$reference['fileId']] ?? null,
+                    $reference, $access['vision'] ? ($analyses[$reference['id']] ?? null) : null, $compressions[$reference['fileId']] ?? null, $access['vision'],
                 ) + ['tags' => $tags[$reference['fileId']] ?? []];
                 $busy = $busy || $reference['busy'];
             }
@@ -110,13 +115,14 @@ final readonly class MediaController
             $categories = ImageProgress::categories($context['references']);
         }
         $module = $this->templates->create($request);
-        $module->setTitle('fiTypo Visual AI');
+        $module->setTitle($access['vision'] ? 'fiTypo Visual AI' : 'fiTypo Media');
         $module->assignMultiple([
             'page' => $context,
             'setup' => $setup,
             'setupUrl' => (string)$setupUrl,
             'setupFailed' => $setupFailed,
             'status' => $status,
+            'vision' => $access['vision'],
             'splashImages' => $site ? $this->media->splashImages($site, $pageId) : [],
             'siteRoots' => $siteRoots,
             'busy' => $busy,

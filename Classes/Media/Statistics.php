@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Fastdesign\FicmsMedia\Media;
+namespace Fastdesign\FitypoMedia\Media;
 
 use TYPO3\CMS\Core\Database\ConnectionPool;
 
@@ -27,30 +27,30 @@ final readonly class Statistics
         $total = (int)$db->executeQuery('SELECT COUNT(*) FROM (' . self::VISIBLE . ') v')->fetchOne();
         // Same rule as ImageProgress: a renewed AI text keeps the image described meanwhile.
         $isDescribed = "v.alternative <> '' AND (COALESCE(a.state, '') IN ('applied', 'skipped')"
-            . " OR EXISTS (SELECT 1 FROM tx_ficmsmedia_analysis e WHERE e.reference_uid = v.uid AND e.state = 'applied'))";
+            . " OR EXISTS (SELECT 1 FROM tx_fitypomedia_analysis e WHERE e.reference_uid = v.uid AND e.state = 'applied'))";
         $described = (int)$db->executeQuery(
-            'SELECT COUNT(*) FROM (' . self::VISIBLE . ') v JOIN tx_ficmsmedia_analysis a'
-            . ' ON a.uid = (SELECT MAX(uid) FROM tx_ficmsmedia_analysis WHERE reference_uid = v.uid)'
+            'SELECT COUNT(*) FROM (' . self::VISIBLE . ') v JOIN tx_fitypomedia_analysis a'
+            . ' ON a.uid = (SELECT MAX(uid) FROM tx_fitypomedia_analysis WHERE reference_uid = v.uid)'
             . ' WHERE ' . $isDescribed,
         )->fetchOne();
         // Same rules as Analysis::supports() and Analysis::ATTEMPTS.
         $unavailable = (int)$db->executeQuery(
-            'SELECT COUNT(*) FROM (' . self::VISIBLE . ') v LEFT JOIN tx_ficmsmedia_analysis a'
-            . ' ON a.uid = (SELECT MAX(uid) FROM tx_ficmsmedia_analysis WHERE reference_uid = v.uid)'
+            'SELECT COUNT(*) FROM (' . self::VISIBLE . ') v LEFT JOIN tx_fitypomedia_analysis a'
+            . ' ON a.uid = (SELECT MAX(uid) FROM tx_fitypomedia_analysis WHERE reference_uid = v.uid)'
             . " WHERE (v.mime_type NOT IN ('image/jpeg', 'image/png', 'image/webp') OR v.size > 5000000"
-            . " OR (a.state = 'failed' AND (SELECT COUNT(*) FROM tx_ficmsmedia_analysis f WHERE f.reference_uid = v.uid AND f.state = 'failed') >= ?))"
+            . " OR (a.state = 'failed' AND (SELECT COUNT(*) FROM tx_fitypomedia_analysis f WHERE f.reference_uid = v.uid AND f.state = 'failed') >= ?))"
             . ' AND NOT (' . $isDescribed . ')',
             [Analysis::ATTEMPTS],
         )->fetchOne();
         // First time the AI text was written to each visible reference.
         $descriptions = $db->executeQuery(
-            'SELECT MIN(a.changed_at) FROM tx_ficmsmedia_analysis a JOIN (' . self::VISIBLE . ') v ON v.uid = a.reference_uid'
+            'SELECT MIN(a.changed_at) FROM tx_fitypomedia_analysis a JOIN (' . self::VISIBLE . ') v ON v.uid = a.reference_uid'
             . " WHERE a.state = 'applied' GROUP BY a.reference_uid",
         )->fetchFirstColumn();
         // Latest finished optimisation of each original used in visible content.
         $files = $db->executeQuery(
-            'SELECT j.changed_at, j.source_size, j.output_size FROM tx_ficmsmedia_compress j'
-            . ' WHERE j.uid IN (SELECT MAX(uid) FROM tx_ficmsmedia_compress WHERE source_uid IN (SELECT uid_local FROM (' . self::VISIBLE . ') v) GROUP BY source_uid)'
+            'SELECT j.changed_at, j.source_size, j.output_size FROM tx_fitypomedia_compress j'
+            . ' WHERE j.uid IN (SELECT MAX(uid) FROM tx_fitypomedia_compress WHERE source_uid IN (SELECT uid_local FROM (' . self::VISIBLE . ') v) GROUP BY source_uid)'
             . " AND j.state = 'ready' AND j.output_size < j.source_size",
         )->fetchAllAssociative();
 

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Fastdesign\FicmsMedia\Media;
+namespace Fastdesign\FitypoMedia\Media;
 
 /** What the progress view shows for each image and how the page's images fall into categories. */
 final class ImageProgress
@@ -12,20 +12,26 @@ final class ImageProgress
     ];
 
     /** @return array{state: string, before: ?string, context: ?array, saving: ?int, sizes: ?string, optimized: bool, busy: bool} */
-    public static function forReference(array $reference, ?array $analysis, ?array $compression): array
+    public static function forReference(array $reference, ?array $analysis, ?array $compression, bool $vision): array
     {
         $analysisState = $analysis['state'] ?? '';
         // An image whose AI text is being renewed keeps counting as described until the new text arrives.
         $renewing = ($analysis['original_alt'] ?? null) !== null;
-        $state = match (true) {
+        $compressing = $reference['canCompress'] && in_array($compression['state'] ?? '', ['', 'queued', 'running'], true);
+        // With fiTypo Media alone an image is done once fiCompress has handled it.
+        $state = $vision ? match (true) {
             trim($reference['alt']) !== '' && ($renewing || in_array($analysisState, ['applied', 'skipped'], true)) => 'described',
             !$reference['canAnalyse'] => 'unsupported',
             $analysisState === 'failed' && $analysis['failures'] >= Analysis::ATTEMPTS => 'failed',
             default => 'pending',
+        } : match (true) {
+            !$reference['canCompress'] => 'unsupported',
+            $compressing => 'pending',
+            ($compression['state'] ?? '') === 'failed' => 'failed',
+            default => 'done',
         };
         $aiText = $renewing && $analysisState !== 'skipped';
         $saving = self::saving($compression);
-        $compressing = $reference['canCompress'] && in_array($compression['state'] ?? '', ['', 'queued', 'running'], true);
         return [
             'state' => $state,
             // The alt text before fiTypo's first text and the basis of the current one; an editor's own later text has neither.
@@ -45,7 +51,10 @@ final class ImageProgress
     {
         $counts = array_fill_keys(array_keys(self::CATEGORIES), 0);
         foreach ($references as $reference) {
-            $counts[in_array($reference['state'], ['unsupported', 'failed'], true) ? 'unavailable' : $reference['state']]++;
+            $category = in_array($reference['state'], ['unsupported', 'failed'], true) ? 'unavailable' : $reference['state'];
+            if (isset($counts[$category])) {
+                $counts[$category]++;
+            }
             $counts['optimized'] += (int)$reference['optimized'];
         }
         $categories = [];

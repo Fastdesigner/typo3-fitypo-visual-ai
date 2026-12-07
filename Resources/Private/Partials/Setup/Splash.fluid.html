@@ -1,21 +1,21 @@
 <html xmlns:f="http://typo3.org/ns/TYPO3/CMS/Fluid/ViewHelpers" xmlns:be="http://typo3.org/ns/TYPO3/CMS/Backend/ViewHelpers" data-namespace-typo3-fluid="true">
-<section class="ficms-onboarding" aria-labelledby="ficms-onboarding-title">
+<section class="fitypo-onboarding" aria-labelledby="fitypo-onboarding-title">
     <f:if condition="{splashImages}">
-        <div class="ficms-onboarding__wall" aria-hidden="true">
+        <div class="fitypo-onboarding__wall" aria-hidden="true">
             <f:for each="{splashImages}" as="reference">
                 <be:thumbnail src="{reference}" treatIdAsReference="true" maxWidth="960" maxHeight="640" alt="" />
             </f:for>
         </div>
     </f:if>
 
-    <div class="ficms-onboarding__dialog">
-        <div class="ficms-onboarding__identity">
-            <span class="ficms-onboarding__brand" role="img" aria-label="Fastdesign"></span>
-            <f:if condition="{status} == 'active'"><span class="ficms-onboarding__active">Aktiviert</span></f:if>
+    <div class="fitypo-onboarding__dialog">
+        <div class="fitypo-onboarding__identity">
+            <span class="fitypo-onboarding__brand" role="img" aria-label="Fastdesign"></span>
+            <f:if condition="{status} == 'active'"><span class="fitypo-onboarding__active">Aktiviert</span></f:if>
         </div>
-        <h1 id="ficms-onboarding-title">fiTypo Visual AI</h1>
-        <p class="ficms-onboarding__promise">Ladezeiten optimieren, SEO und Barrierefreiheit mit KI verbessern.</p>
-        <div class="ficms-onboarding__links ficms-onboarding__actions">
+        <h1 id="fitypo-onboarding-title">fiTypo</h1>
+        <p class="fitypo-onboarding__promise">Ladezeiten optimieren, SEO und Barrierefreiheit mit KI verbessern.</p>
+        <div class="fitypo-onboarding__links fitypo-onboarding__actions">
             <a class="btn btn-primary" href="https://fastdesign.de/de/shop" target="_blank" rel="noopener"
                aria-label="Freischaltcode bestellen (öffnet einen neuen Tab)">Freischaltcode bestellen</a>
             <a href="https://fastdesign.de/de/ficms/plugins/fitypo-visual-ai" target="_blank" rel="noopener noreferrer">Mehr erfahren</a>

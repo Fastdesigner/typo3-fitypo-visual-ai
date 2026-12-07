@@ -23,7 +23,7 @@ if (status) chartJs().then(Chart => {
         type: 'doughnut', data: statusData(),
         options: {cutout: '72%', animation: {duration: 600}, plugins: {legend: {display: false}, tooltip: {displayColors: false}}},
     });
-}).catch(() => status.querySelector('.ficms-status__chart canvas').remove());
+}).catch(() => status.querySelector('.fitypo-status__chart canvas').remove());
 
 // Image details open through invoker commands; browsers without them get the same through one listener.
 if (view && !('commandForElement' in HTMLButtonElement.prototype)) {
@@ -100,7 +100,7 @@ if (charts) {
             });
         }
     }).catch(() => {
-        for (const canvas of charts.querySelectorAll('[data-chart]')) canvas.closest('.ficms-panel').hidden = true;
+        for (const canvas of charts.querySelectorAll('[data-chart]')) canvas.closest('.fitypo-panel').hidden = true;
         charts.querySelector('[data-chart-table]').classList.remove('visually-hidden');
     });
 }

@@ -6,14 +6,14 @@
     font-display: swap;
 }
 
-.module:has(.ficms-onboarding) {
+.module:has(.fitypo-onboarding) {
     display: flex;
     flex-direction: column;
     min-block-size: 100dvh;
 }
 
-.module-body:has(.ficms-onboarding),
-.module-body-container:has(.ficms-onboarding) {
+.module-body:has(.fitypo-onboarding),
+.module-body-container:has(.fitypo-onboarding) {
     display: flex;
     flex-direction: column;
     flex: 1;
@@ -21,7 +21,7 @@
     margin: 0;
 }
 
-.ficms-onboarding {
+.fitypo-onboarding {
     --fi-ink: #1a1512;
     --fi-paper: #f5efe8;
     --fi-orange: #fb4d05;
@@ -36,7 +36,7 @@
     background: var(--fi-ink);
 }
 
-.ficms-onboarding__wall {
+.fitypo-onboarding__wall {
     position: absolute;
     z-index: -2;
     inset: -1rem;
@@ -49,7 +49,7 @@
     pointer-events: none;
 }
 
-.ficms-onboarding::before {
+.fitypo-onboarding::before {
     content: "";
     position: absolute;
     z-index: -1;
@@ -58,7 +58,7 @@
     pointer-events: none;
 }
 
-.ficms-onboarding__wall img {
+.fitypo-onboarding__wall img {
     display: block;
     inline-size: 100%;
     block-size: 100%;
@@ -66,11 +66,11 @@
     object-fit: cover;
 }
 
-.ficms-onboarding__wall img:last-child:nth-child(odd) {
+.fitypo-onboarding__wall img:last-child:nth-child(odd) {
     grid-column: 1 / -1;
 }
 
-.ficms-onboarding__dialog {
+.fitypo-onboarding__dialog {
     box-sizing: border-box;
     inline-size: min(100%, 39rem);
     padding: clamp(1.2rem, 4vw, 2.85rem);
@@ -81,7 +81,7 @@
     box-shadow: 0 1.25rem 5rem #140c09aa;
 }
 
-.ficms-onboarding__identity {
+.fitypo-onboarding__identity {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -90,20 +90,20 @@
     margin-block-end: 1.25rem;
 }
 
-.ficms-onboarding__brand {
+.fitypo-onboarding__brand {
     display: block;
     inline-size: 8rem;
     block-size: 2rem;
     background: url("../Images/Setup/fastdesign.avif") left center / contain no-repeat;
 }
 
-.ficms-onboarding__active {
+.fitypo-onboarding__active {
     color: #ff9a72;
     font-size: .9rem;
     font-weight: 650;
 }
 
-.ficms-onboarding__dialog h1 {
+.fitypo-onboarding__dialog h1 {
     margin: 0 0 .45rem;
     color: inherit;
     font-family: "fiTypo Bricolage", system-ui, sans-serif;
@@ -113,13 +113,13 @@
     letter-spacing: -.025em;
 }
 
-.ficms-onboarding__dialog > p {
+.fitypo-onboarding__dialog > p {
     margin: 0 0 1.15rem;
     color: #e4d7ce;
     line-height: 1.45;
 }
 
-.ficms-onboarding__dialog .ficms-onboarding__promise {
+.fitypo-onboarding__dialog .fitypo-onboarding__promise {
     max-inline-size: 37ch;
     margin-block-end: 1.5rem;
     color: var(--fi-paper);
@@ -128,18 +128,18 @@
     text-wrap: pretty;
 }
 
-.ficms-onboarding__dialog .ficms-onboarding__error {
+.fitypo-onboarding__dialog .fitypo-onboarding__error {
     color: #ffab8b;
 }
 
-.ficms-onboarding__form {
+.fitypo-onboarding__form {
     display: flex;
     flex-wrap: wrap;
     gap: .6rem;
     align-items: stretch;
 }
 
-.ficms-onboarding__dialog .form-control {
+.fitypo-onboarding__dialog .form-control {
     flex: 1 1 10rem;
     inline-size: auto;
     min-inline-size: 0;
@@ -150,38 +150,38 @@
     background: #2b211b;
 }
 
-.ficms-onboarding__dialog .form-control::placeholder {
+.fitypo-onboarding__dialog .form-control::placeholder {
     color: #c7b5a9;
 }
 
-.ficms-onboarding__dialog :is(.btn-primary, .ficms-onboarding__activate) {
+.fitypo-onboarding__dialog :is(.btn-primary, .fitypo-onboarding__activate) {
     flex: 0 0 auto;
     padding: .65rem 1rem;
     border-radius: .6rem;
     font-weight: 750;
 }
 
-.ficms-onboarding__dialog .btn-primary {
+.fitypo-onboarding__dialog .btn-primary {
     border: 1px solid var(--fi-orange);
     color: var(--fi-ink);
     background: var(--fi-orange);
 }
 
-.ficms-onboarding__dialog .btn-primary:hover {
+.fitypo-onboarding__dialog .btn-primary:hover {
     color: var(--fi-ink);
     background: #ff6a2c;
 }
 
-.ficms-onboarding__dialog .ficms-onboarding__activate {
+.fitypo-onboarding__dialog .fitypo-onboarding__activate {
     border: 1px solid #a68d7e;
     color: var(--fi-paper);
 }
 
-.ficms-onboarding__dialog .ficms-onboarding__activate:hover {
+.fitypo-onboarding__dialog .fitypo-onboarding__activate:hover {
     background: #433228;
 }
 
-.ficms-onboarding__links {
+.fitypo-onboarding__links {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
@@ -190,23 +190,23 @@
     font-size: .94rem;
 }
 
-.ficms-onboarding__actions {
+.fitypo-onboarding__actions {
     margin-block-end: 1.4rem;
 }
 
-.ficms-onboarding__links a:not(.btn) {
+.fitypo-onboarding__links a:not(.btn) {
     color: #ffad87;
     font-weight: 650;
     text-underline-offset: .22em;
 }
 
-.ficms-onboarding__dialog :is(a, button, input):focus-visible {
+.fitypo-onboarding__dialog :is(a, button, input):focus-visible {
     outline: 2px solid #ffad87;
     outline-offset: 3px;
 }
 
 @media (max-width: 46rem) {
-    .ficms-onboarding__form .form-control {
+    .fitypo-onboarding__form .form-control {
         flex-basis: 7rem;
     }
 }

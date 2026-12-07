@@ -1,4 +1,4 @@
-CREATE TABLE tx_ficmsmedia_analysis (
+CREATE TABLE tx_fitypomedia_analysis (
     uid int unsigned NOT NULL AUTO_INCREMENT,
     reference_uid int unsigned DEFAULT 0 NOT NULL,
     owner_uid int unsigned DEFAULT 0 NOT NULL,
@@ -17,7 +17,7 @@ CREATE TABLE tx_ficmsmedia_analysis (
     KEY analysis_owner (owner_uid, page_uid, uid)
 );
 
-CREATE TABLE tx_ficmsmedia_compress (
+CREATE TABLE tx_fitypomedia_compress (
     uid int unsigned NOT NULL AUTO_INCREMENT,
     owner_uid int unsigned DEFAULT 0 NOT NULL,
     page_uid int unsigned DEFAULT 0 NOT NULL,

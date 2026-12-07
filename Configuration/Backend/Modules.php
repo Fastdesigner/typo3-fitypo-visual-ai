@@ -2,16 +2,16 @@
 
 declare(strict_types=1);
 
-use Fastdesign\FicmsMedia\Controller\MediaController;
+use Fastdesign\FitypoMedia\Controller\MediaController;
 
 return [
-    'web_ficms_media' => [
+    'web_fitypo_media' => [
         'parent' => 'content',
         'navigationComponent' => '@typo3/backend/tree/page-tree-element',
         'access' => 'admin',
-        'path' => '/module/web/ficms-media',
+        'path' => '/module/web/fitypo-media',
         'iconIdentifier' => 'module-file',
-        'labels' => 'LLL:EXT:ficms_media/Resources/Private/Language/Module.xlf',
+        'labels' => 'LLL:EXT:fitypo_media/Resources/Private/Language/Module.xlf',
         'routes' => [
             '_default' => ['target' => MediaController::class . '::handle'],
         ],

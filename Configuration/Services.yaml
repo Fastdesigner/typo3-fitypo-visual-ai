@@ -4,8 +4,8 @@ services:
     autoconfigure: true
     public: false
 
-  Fastdesign\FicmsMedia\:
+  Fastdesign\FitypoMedia\:
     resource: '../Classes/*'
 
-  Fastdesign\FicmsMedia\Controller\MediaController:
+  Fastdesign\FitypoMedia\Controller\MediaController:
     public: true

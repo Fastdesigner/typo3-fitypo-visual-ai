@@ -1,11 +1,11 @@
 /* Progress view of an activated site: the same branded surface as the activation splash. */
-.module-body:has(.ficms-progress),
-.module-body-container:has(.ficms-progress) {
+.module-body:has(.fitypo-progress),
+.module-body-container:has(.fitypo-progress) {
     padding: 0;
     margin: 0;
 }
 
-.ficms-progress {
+.fitypo-progress {
     --fi-ink: #1a1512;
     --fi-card: #241d19;
     --fi-paper: #f5efe8;
@@ -26,34 +26,34 @@
     color: var(--fi-paper);
 }
 
-.ficms-progress__head {
+.fitypo-progress__head {
     display: grid;
     gap: .9rem;
     max-inline-size: 48rem;
     margin-block-end: clamp(1.25rem, 3vw, 2rem);
 }
 
-.ficms-progress__brand {
+.fitypo-progress__brand {
     display: block;
     inline-size: 6rem;
     block-size: 1.4rem;
     background: url("../Images/Setup/fastdesign.avif") left center / contain no-repeat;
 }
 
-.ficms-progress__title {
+.fitypo-progress__title {
     margin: 0;
     color: inherit;
     font: 680 clamp(1.6rem, 3.2vw, 2.4rem)/1.1 "fiTypo Bricolage", system-ui, sans-serif;
     overflow-wrap: anywhere;
 }
 
-.ficms-progress__notice {
+.fitypo-progress__notice {
     color: var(--fi-muted);
     font-size: .88rem;
 }
 
 /* Current status, file size and their time course: one row where the width allows, else two by two. */
-.ficms-progress__overview {
+.fitypo-progress__overview {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 1rem;
@@ -61,14 +61,14 @@
 }
 
 @container (min-width: 42rem) {
-    .ficms-progress__overview { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .fitypo-progress__overview { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @container (min-width: 84rem) {
-    .ficms-progress__overview { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .fitypo-progress__overview { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 
-.ficms-panel {
+.fitypo-panel {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto 1fr;
@@ -79,32 +79,32 @@
     background: var(--fi-card);
 }
 
-.ficms-panel__title {
+.fitypo-panel__title {
     margin: 0;
     color: inherit;
     font: 650 1.1rem/1.25 "fiTypo Bricolage", system-ui, sans-serif;
     overflow-wrap: anywhere;
 }
 
-.ficms-panel__meta {
+.fitypo-panel__meta {
     color: var(--fi-muted);
     font: 500 .85rem/1.3 system-ui, sans-serif;
 }
 
-.ficms-status {
+.fitypo-status {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 1rem 1.5rem;
 }
 
-.ficms-status__chart {
+.fitypo-status__chart {
     position: relative;
     inline-size: 9.5rem;
     aspect-ratio: 1;
 }
 
-.ficms-status__center {
+.fitypo-status__center {
     position: absolute;
     inset: 0;
     display: grid;
@@ -116,13 +116,13 @@
     pointer-events: none;
 }
 
-.ficms-status__center strong {
+.fitypo-status__center strong {
     color: var(--fi-paper);
     font: 720 2rem/1 "fiTypo Bricolage", system-ui, sans-serif;
     font-variant-numeric: tabular-nums;
 }
 
-.ficms-status__legend {
+.fitypo-status__legend {
     display: grid;
     gap: .5rem;
     margin: 0;
@@ -130,13 +130,13 @@
     list-style: none;
 }
 
-.ficms-status__item {
+.fitypo-status__item {
     display: flex;
     align-items: center;
     gap: .55rem;
 }
 
-.ficms-status__item::before {
+.fitypo-status__item::before {
     content: "";
     inline-size: .75rem;
     block-size: .75rem;
@@ -144,7 +144,7 @@
     background: var(--fi-status-color);
 }
 
-.ficms-status__item b {
+.fitypo-status__item b {
     margin-inline-start: auto;
     padding-inline-start: 1rem;
     font-variant-numeric: tabular-nums;
@@ -154,14 +154,14 @@
 [data-status-key="pending"] { --fi-status-color: var(--fi-status-pending); }
 [data-status-key="unavailable"] { --fi-status-color: var(--fi-status-unavailable); }
 
-.ficms-tiles {
+.fitypo-tiles {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: .6rem;
     margin: 0;
 }
 
-.ficms-tile {
+.fitypo-tile {
     display: grid;
     align-content: center;
     gap: .25rem;
@@ -170,46 +170,46 @@
     background: var(--fi-ink);
 }
 
-.ficms-tile dt {
+.fitypo-tile dt {
     color: var(--fi-muted);
     font-size: .8rem;
     font-weight: 500;
 }
 
-.ficms-tile dd {
+.fitypo-tile dd {
     margin: 0;
     font: 700 clamp(1.15rem, 2.4vw, 1.5rem)/1.1 "fiTypo Bricolage", system-ui, sans-serif;
     font-variant-numeric: tabular-nums;
     overflow-wrap: anywhere;
 }
 
-.ficms-tile--accent dd {
+.fitypo-tile--accent dd {
     color: var(--fi-orange-light);
 }
 
-.ficms-tile dd.ficms-tile__detail {
+.fitypo-tile dd.fitypo-tile__detail {
     color: var(--fi-muted);
     font: 500 .82rem/1.3 system-ui, sans-serif;
 }
 
-.ficms-chart__plot {
+.fitypo-chart__plot {
     position: relative;
     min-block-size: 10rem;
 }
 
-.ficms-chart__table {
+.fitypo-chart__table {
     grid-column: 1 / -1;
     border-collapse: collapse;
 }
 
-.ficms-chart__table :is(th, td) {
+.fitypo-chart__table :is(th, td) {
     padding: .3rem .8rem .3rem 0;
     border-block-end: 1px solid var(--fi-grid);
     text-align: start;
     font-variant-numeric: tabular-nums;
 }
 
-.ficms-progress__page-head {
+.fitypo-progress__page-head {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -218,19 +218,19 @@
     margin-block-end: 1rem;
 }
 
-.ficms-progress__business {
+.fitypo-progress__business {
     max-inline-size: 60rem;
     margin: -.4rem 0 1rem;
     font-size: .88rem;
     line-height: 1.45;
 }
 
-.ficms-progress__edit {
+.fitypo-progress__edit {
     color: var(--fi-orange-light);
     white-space: nowrap;
 }
 
-.ficms-progress__filters {
+.fitypo-progress__filters {
     display: flex;
     flex-wrap: wrap;
     gap: .4rem;
@@ -239,7 +239,7 @@
     border: 0;
 }
 
-.ficms-progress__filter {
+.fitypo-progress__filter {
     display: inline-flex;
     align-items: center;
     gap: .4rem;
@@ -253,42 +253,42 @@
     cursor: pointer;
 }
 
-.ficms-progress__filter input {
+.fitypo-progress__filter input {
     position: absolute;
     opacity: 0;
     pointer-events: none;
 }
 
-.ficms-progress__filter b {
+.fitypo-progress__filter b {
     font-variant-numeric: tabular-nums;
 }
 
-.ficms-progress__filter:has(input:checked) {
+.fitypo-progress__filter:has(input:checked) {
     border-color: var(--fi-orange);
     background: var(--fi-orange);
     color: var(--fi-ink);
 }
 
-.ficms-progress__filter:has(input:focus-visible) {
+.fitypo-progress__filter:has(input:focus-visible) {
     outline: 2px solid var(--fi-orange-light);
     outline-offset: 2px;
 }
 
-.ficms-progress:has(input[value="pending"]:checked) .ficms-image:not([data-state="pending"]),
-.ficms-progress:has(input[value="described"]:checked) .ficms-image:not([data-state="described"]),
-.ficms-progress:has(input[value="optimized"]:checked) .ficms-image:not([data-optimized="yes"]),
-.ficms-progress:has(input[value="unavailable"]:checked) .ficms-image:not([data-state="unsupported"], [data-state="failed"]) {
+.fitypo-progress:has(input[value="pending"]:checked) .fitypo-image:not([data-state="pending"]),
+.fitypo-progress:has(input[value="described"]:checked) .fitypo-image:not([data-state="described"]),
+.fitypo-progress:has(input[value="optimized"]:checked) .fitypo-image:not([data-optimized="yes"]),
+.fitypo-progress:has(input[value="unavailable"]:checked) .fitypo-image:not([data-state="unsupported"], [data-state="failed"]) {
     display: none;
 }
 
-.ficms-progress__images {
+.fitypo-progress__images {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
     align-items: start;
     gap: 1rem;
 }
 
-.ficms-image {
+.fitypo-image {
     position: relative;
     min-inline-size: 0;
     margin: 0;
@@ -298,7 +298,7 @@
 }
 
 /* The whole card opens the image's details. */
-.ficms-image__open {
+.fitypo-image__open {
     display: block;
     inline-size: 100%;
     padding: 0;
@@ -308,30 +308,30 @@
     cursor: zoom-in;
 }
 
-.ficms-image__open::after {
+.fitypo-image__open::after {
     content: "";
     position: absolute;
     inset: 0;
     border-radius: inherit;
 }
 
-.ficms-image__open:focus-visible {
+.fitypo-image__open:focus-visible {
     outline: none;
 }
 
-.ficms-image:has(.ficms-image__open:focus-visible) {
+.fitypo-image:has(.fitypo-image__open:focus-visible) {
     outline: 2px solid var(--fi-orange-light);
     outline-offset: 3px;
 }
 
-.ficms-image__preview {
+.fitypo-image__preview {
     position: relative;
     display: block;
     aspect-ratio: 4 / 3;
     background: #2e2621;
 }
 
-.ficms-image img {
+.fitypo-image img {
     display: block;
     inline-size: 100%;
     block-size: 100%;
@@ -340,11 +340,11 @@
     transition: filter 1.4s ease-out;
 }
 
-.ficms-image[data-state="described"] img {
+.fitypo-image:is([data-state="described"], [data-state="done"]) img {
     filter: none;
 }
 
-.ficms-image__saving {
+.fitypo-image__saving {
     position: absolute;
     inset-inline-start: .6rem;
     inset-block-end: .6rem;
@@ -356,7 +356,7 @@
     font-variant-numeric: tabular-nums;
 }
 
-.ficms-image__caption {
+.fitypo-image__caption {
     display: grid;
     gap: .45rem;
     padding: .75rem .9rem .9rem;
@@ -366,7 +366,7 @@
 }
 
 /* Details of one image above the page; the grid below does not move. */
-.ficms-detail {
+.fitypo-detail {
     inline-size: min(72rem, calc(100vw - 2rem));
     max-inline-size: none;
     max-block-size: calc(100dvh - 2rem);
@@ -378,56 +378,56 @@
     color: var(--fi-paper);
 }
 
-.ficms-detail[open] {
+.fitypo-detail[open] {
     display: grid;
     grid-template-columns: minmax(0, 3fr) minmax(17rem, 2fr);
 }
 
-.ficms-detail::backdrop {
+.fitypo-detail::backdrop {
     background: #0f0c0ad9;
 }
 
-.ficms-detail__image {
+.fitypo-detail__image {
     display: grid;
     place-items: center;
     background: var(--fi-ink);
 }
 
-.ficms-detail__image img {
+.fitypo-detail__image img {
     block-size: auto;
     max-block-size: calc(100dvh - 2rem);
     object-fit: contain;
 }
 
-.ficms-detail__body {
+.fitypo-detail__body {
     display: grid;
     align-content: start;
     gap: 1rem;
     padding: 1.4rem 3.5rem 1.5rem 1.5rem;
 }
 
-.ficms-detail__facts {
+.fitypo-detail__facts {
     margin: 0;
     font-size: .92rem;
     line-height: 1.5;
     overflow-wrap: anywhere;
 }
 
-.ficms-detail__facts dt {
+.fitypo-detail__facts dt {
     color: var(--fi-muted);
     font-size: .8rem;
     font-weight: 500;
 }
 
-.ficms-detail__facts dd {
+.fitypo-detail__facts dd {
     margin: .1rem 0 1rem;
 }
 
-.ficms-detail__alt {
+.fitypo-detail__alt {
     font: 600 1.15rem/1.4 "fiTypo Bricolage", system-ui, sans-serif;
 }
 
-.ficms-detail__tags {
+.fitypo-detail__tags {
     display: flex;
     flex-wrap: wrap;
     gap: .35rem;
@@ -436,14 +436,14 @@
     list-style: none;
 }
 
-.ficms-detail__tags li {
+.fitypo-detail__tags li {
     padding: .1rem .65rem;
     border: 1px solid #5a463b;
     border-radius: 2rem;
     font-size: .85rem;
 }
 
-.ficms-detail__close {
+.fitypo-detail__close {
     position: absolute;
     inset-block-start: .7rem;
     inset-inline-end: .7rem;
@@ -458,22 +458,22 @@
     cursor: pointer;
 }
 
-.ficms-detail__close:focus-visible {
+.fitypo-detail__close:focus-visible {
     outline: 2px solid var(--fi-orange-light);
     outline-offset: 2px;
 }
 
 @media (max-width: 48rem) {
-    .ficms-detail[open] { grid-template-columns: minmax(0, 1fr); }
+    .fitypo-detail[open] { grid-template-columns: minmax(0, 1fr); }
 }
 
-.ficms-image__note {
+.fitypo-image__note {
     color: var(--fi-muted);
     font-size: .86rem;
 }
 
 /* Two text lines that are still being written. */
-.ficms-image__pending {
+.fitypo-image__pending {
     display: block;
     block-size: 2.75rem;
     background:
@@ -481,29 +481,29 @@
         linear-gradient(90deg, #3a2f29 0 100%) 0 1.75rem / 58% .75rem no-repeat;
     -webkit-mask: linear-gradient(90deg, #000 30%, #0006 50%, #000 70%) 0 0 / 300% 100%;
     mask: linear-gradient(90deg, #000 30%, #0006 50%, #000 70%) 0 0 / 300% 100%;
-    animation: ficms-writing 1.8s linear infinite;
+    animation: fitypo-writing 1.8s linear infinite;
 }
 
-@keyframes ficms-writing {
+@keyframes fitypo-writing {
     to { -webkit-mask-position: -150% 0; mask-position: -150% 0; }
 }
 
-.ficms-progress__empty {
+.fitypo-progress__empty {
     display: grid;
     justify-items: start;
     gap: .75rem;
 }
 
-.ficms-progress__empty p {
+.fitypo-progress__empty p {
     margin: 0;
 }
 
-.ficms-progress a:focus-visible {
+.fitypo-progress a:focus-visible {
     outline: 2px solid var(--fi-orange-light);
     outline-offset: 3px;
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .ficms-image img { transition: none; }
-    .ficms-image__pending { animation: none; }
+    .fitypo-image img { transition: none; }
+    .fitypo-image__pending { animation: none; }
 }

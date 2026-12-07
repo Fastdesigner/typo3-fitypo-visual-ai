@@ -1,0 +1,56 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Fastdesign\FitypoMedia\Media;
+
+/**
+ * The site's work without a cron job. fiCompress looks in regularly through fiCRM, and each
+ * finished AI text calls back; both carry the work forward. Activation starts it.
+ */
+final readonly class Work
+{
+    /** New jobs per contact, so a large site is taken on gradually. */
+    private const QUEUE_LIMIT = 40;
+    /** Analyses started per contact; each finished one starts the next. */
+    private const STARTS = 2;
+
+    public function __construct(
+        private Analysis $analysis,
+        private Compression $compression,
+        private PageMedia $media,
+        private ApiClient $api,
+        private Heartbeat $heartbeat,
+    ) {}
+
+    /** Queues new images of the booked product and reports the backlog. */
+    public function step(): void
+    {
+        $this->analysis->applyReady();
+        $access = $this->api->access();
+        if ($access['status'] !== 'active') {
+            return;
+        }
+        $queued = 0;
+        foreach ($this->media->imagePages() as $pageId) {
+            $page = $this->media->context($pageId);
+            if ($page) {
+                $queued += $this->compression->ensure($page) + ($access['vision'] ? $this->analysis->ensure($page) : 0);
+            }
+            if ($queued >= self::QUEUE_LIMIT) {
+                break;
+            }
+        }
+        if ($access['vision']) {
+            $this->analysis->work(self::STARTS);
+        }
+        $this->heartbeat->report();
+    }
+
+    /** After a finished AI text: write it and start the next queued one. */
+    public function continueAnalysis(): void
+    {
+        $this->analysis->applyReady();
+        $this->analysis->work(1);
+    }
+}

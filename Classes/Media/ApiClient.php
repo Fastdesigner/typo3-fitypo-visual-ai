@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Fastdesign\FicmsMedia\Media;
+namespace Fastdesign\FitypoMedia\Media;
 
 use RuntimeException;
 use TYPO3\CMS\Core\Core\Environment;
@@ -14,23 +14,30 @@ final readonly class ApiClient
 
     public function __construct(private RequestFactory $http) {}
 
-    public function status(): string
+    /**
+     * The booked product as the API resolves it: fiTypo Media optimises images, fiTypo Visual AI
+     * includes Media and adds alt texts.
+     *
+     * @return array{status: string, vision: bool}
+     */
+    public function access(): array
     {
         if ($this->token() === '') {
-            return 'unconfigured';
+            return ['status' => 'unconfigured', 'vision' => false];
         }
         try {
             [$status, $data] = $this->request('GET', '/v1/status', ['timeout' => 5]);
         } catch (\Exception) {
-            return 'unavailable';
+            return ['status' => 'unavailable', 'vision' => false];
         }
         if ($status === 401) {
-            return 'unauthorized';
+            return ['status' => 'unauthorized', 'vision' => false];
         }
         if ($status !== 200 || !is_array($data['services'] ?? null)) {
-            return 'unavailable';
+            return ['status' => 'unavailable', 'vision' => false];
         }
-        return !empty($data['services']['vision']['active']) ? 'active' : 'inactive';
+        return ['status' => !empty($data['services']['media']['active']) ? 'active' : 'inactive',
+            'vision' => !empty($data['services']['vision']['active'])];
     }
 
     public function connect(#[\SensitiveParameter] string $token, array $siteHosts): bool
@@ -47,8 +54,8 @@ final readonly class ApiClient
             || !is_array($data['domains'] ?? null) || !array_intersect($siteHosts, $data['domains'])) {
             return false;
         }
-        $target = Environment::getConfigPath() . '/system/ficms-media-token';
-        $temporary = tempnam(dirname($target), '.ficms-');
+        $target = Environment::getConfigPath() . '/system/fitypo-media-token';
+        $temporary = tempnam(dirname($target), '.fitypo-');
         if ($temporary === false) {
             return false;
         }
@@ -99,7 +106,7 @@ final readonly class ApiClient
             'timeout' => 15,
             'json' => [
                 'task' => 'vision', 'service' => 'vision', 'id' => $key,
-                'mcp' => ['url' => $base . '/ficms-media/mcp', 'headers' => ['Authorization' => 'Bearer ' . $key . '.' . $this->analysisProof($key)]],
+                'mcp' => ['url' => $base . '/fitypo-media/mcp', 'headers' => ['Authorization' => 'Bearer ' . $key . '.' . $this->analysisProof($key)]],
                 'callback' => $base . '/webhook/ai-run',
                 'data' => ['variables' => ['id' => $reference, 'site_url' => $base]],
                 'options' => ['immediate' => true, 'store' => false],
@@ -138,7 +145,7 @@ final readonly class ApiClient
         }
         foreach (array_keys($contributions) as $key) {
             if (empty($data['contributions'][$key]['accepted'])) {
-                error_log(sprintf('fiCMS Media heartbeat %s rejected (%s).', $key, $data['contributions'][$key]['error'] ?? $status));
+                error_log(sprintf('fiTypo heartbeat %s rejected (%s).', $key, $data['contributions'][$key]['error'] ?? $status));
                 return false;
             }
         }
@@ -166,7 +173,7 @@ final readonly class ApiClient
 
     private function token(): string
     {
-        $file = Environment::getConfigPath() . '/system/ficms-media-token';
+        $file = Environment::getConfigPath() . '/system/fitypo-media-token';
         $token = is_readable($file) ? trim((string)file_get_contents($file)) : '';
         return preg_match('/^[a-zA-Z0-9._~-]{20,256}$/D', $token) ? $token : '';
     }

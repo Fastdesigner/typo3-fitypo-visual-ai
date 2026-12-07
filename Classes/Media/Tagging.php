@@ -2,13 +2,11 @@
 
 declare(strict_types=1);
 
-namespace Fastdesign\FicmsMedia\Media;
+namespace Fastdesign\FitypoMedia\Media;
 
 use Doctrine\DBAL\ArrayParameterType;
 use TYPO3\CMS\Core\Database\ConnectionPool;
-use TYPO3\CMS\Core\DataHandling\DataHandler;
 use TYPO3\CMS\Core\Resource\ResourceFactory;
-use TYPO3\CMS\Core\Utility\GeneralUtility;
 
 /**
  * TYPO3 categories of image files. fiTypo keeps its own categories below one parent category;
@@ -87,12 +85,10 @@ final readonly class Tagging
     /** @return array<string, int> uids of created records by their NEW placeholder */
     private function write(array $data): array
     {
-        $writer = GeneralUtility::makeInstance(DataHandler::class);
-        $writer->start($data, []);
-        $writer->process_datamap();
-        if ($writer->errorLog !== []) {
-            error_log('fiCMS Media could not write image categories.');
+        $created = Records::write($data);
+        if ($created === null) {
+            error_log('fiTypo could not write image categories.');
         }
-        return array_map('intval', $writer->substNEWwithIDs);
+        return $created ?? [];
     }
 }

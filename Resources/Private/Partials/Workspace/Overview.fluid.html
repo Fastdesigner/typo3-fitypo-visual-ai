@@ -1,51 +1,56 @@
 <html xmlns:f="http://typo3.org/ns/TYPO3/CMS/Fluid/ViewHelpers" data-namespace-typo3-fluid="true">
-<section class="ficms-progress" id="fi-progress" data-busy="{f:if(condition: busy, then: 'yes', else: 'no')}" aria-labelledby="fi-progress-title">
-    <header class="ficms-progress__head">
-        <span class="ficms-progress__brand" role="img" aria-label="Fastdesign"></span>
-        <h1 class="ficms-progress__title" id="fi-progress-title">Bilder der Website</h1>
-        <f:if condition="{status} != 'active'"><p class="ficms-progress__notice" role="status">Die Bildbeschreibung ist gerade nicht erreichbar und läuft danach weiter.</p></f:if>
+<section class="fitypo-progress" id="fi-progress" data-busy="{f:if(condition: busy, then: 'yes', else: 'no')}" aria-labelledby="fi-progress-title">
+    <header class="fitypo-progress__head">
+        <span class="fitypo-progress__brand" role="img" aria-label="Fastdesign"></span>
+        <h1 class="fitypo-progress__title" id="fi-progress-title">Bilder der Website</h1>
+        <f:if condition="{status} != 'active'"><p class="fitypo-progress__notice" role="status">fiTypo ist gerade nicht erreichbar und arbeitet danach weiter.</p></f:if>
+        <f:if condition="!{vision}"><a class="btn btn-default" href="https://fastdesign.de/de/shop" target="_blank" rel="noopener">Alt-Texte mit fiTypo Visual AI</a></f:if>
     </header>
 
-    <div class="ficms-progress__overview" data-charts="{stats.days -> f:format.json()}">
-        <section class="ficms-panel" aria-labelledby="fi-status-title">
-            <h2 class="ficms-panel__title" id="fi-status-title">Bildbeschreibungen</h2>
-            <div class="ficms-status" id="fi-status" data-live="state" data-status="{stats.status -> f:format.json()}">
-                <div class="ficms-status__chart">
-                    <canvas data-status-chart role="img" aria-labelledby="fi-status-title fi-status-center fi-status-legend"></canvas>
-                    <p class="ficms-status__center" id="fi-status-center" data-live><strong>{stats.percent} %</strong> {stats.described} von {stats.total}</p>
+    <div class="fitypo-progress__overview" data-charts="{stats.days -> f:format.json()}">
+        <f:if condition="{vision}">
+            <section class="fitypo-panel" aria-labelledby="fi-status-title">
+                <h2 class="fitypo-panel__title" id="fi-status-title">Bildbeschreibungen</h2>
+                <div class="fitypo-status" id="fi-status" data-live="state" data-status="{stats.status -> f:format.json()}">
+                    <div class="fitypo-status__chart">
+                        <canvas data-status-chart role="img" aria-labelledby="fi-status-title fi-status-center fi-status-legend"></canvas>
+                        <p class="fitypo-status__center" id="fi-status-center" data-live><strong>{stats.percent} %</strong> {stats.described} von {stats.total}</p>
+                    </div>
+                    <ul class="fitypo-status__legend" id="fi-status-legend" data-live>
+                        <f:for each="{stats.status}" as="part">
+                            <li class="fitypo-status__item" data-status-key="{part.key}">{part.label} <b>{part.count}</b></li>
+                        </f:for>
+                    </ul>
                 </div>
-                <ul class="ficms-status__legend" id="fi-status-legend" data-live>
-                    <f:for each="{stats.status}" as="part">
-                        <li class="ficms-status__item" data-status-key="{part.key}">{part.label} <b>{part.count}</b></li>
-                    </f:for>
-                </ul>
-            </div>
-        </section>
+            </section>
+        </f:if>
         <f:if condition="{stats.saving}">
-            <section class="ficms-panel" aria-labelledby="fi-savings-title">
-                <h2 class="ficms-panel__title" id="fi-savings-title">Dateigröße</h2>
-                <dl class="ficms-tiles" id="fi-savings" data-live>
-                    <div class="ficms-tile"><dt>Vorher</dt><dd>{stats.source}</dd></div>
-                    <div class="ficms-tile"><dt>Nachher</dt><dd>{stats.output}</dd></div>
-                    <div class="ficms-tile ficms-tile--accent"><dt>Eingespart</dt><dd>−{stats.saving} %</dd><dd class="ficms-tile__detail">{stats.saved}</dd></div>
+            <section class="fitypo-panel" aria-labelledby="fi-savings-title">
+                <h2 class="fitypo-panel__title" id="fi-savings-title">Dateigröße</h2>
+                <dl class="fitypo-tiles" id="fi-savings" data-live>
+                    <div class="fitypo-tile"><dt>Vorher</dt><dd>{stats.source}</dd></div>
+                    <div class="fitypo-tile"><dt>Nachher</dt><dd>{stats.output}</dd></div>
+                    <div class="fitypo-tile fitypo-tile--accent"><dt>Eingespart</dt><dd>−{stats.saving} %</dd><dd class="fitypo-tile__detail">{stats.saved}</dd></div>
                 </dl>
             </section>
         </f:if>
         <f:if condition="{stats.days}">
-            <section class="ficms-panel" aria-labelledby="fi-described-title">
-                <h2 class="ficms-panel__title" id="fi-described-title">Beschriebene Bilder <span class="ficms-panel__meta">seit {stats.days.0.label}</span></h2>
-                <div class="ficms-chart__plot"><canvas data-chart="described" role="img" aria-label="Beschriebene Bilder je Tag, Werte in der folgenden Tabelle"></canvas></div>
+            <f:if condition="{vision}">
+                <section class="fitypo-panel" aria-labelledby="fi-described-title">
+                    <h2 class="fitypo-panel__title" id="fi-described-title">Beschriebene Bilder <span class="fitypo-panel__meta">seit {stats.days.0.label}</span></h2>
+                    <div class="fitypo-chart__plot"><canvas data-chart="described" role="img" aria-label="Beschriebene Bilder je Tag, Werte in der folgenden Tabelle"></canvas></div>
+                </section>
+            </f:if>
+            <section class="fitypo-panel" aria-labelledby="fi-saved-title">
+                <h2 class="fitypo-panel__title" id="fi-saved-title">Eingesparte Dateigröße <span class="fitypo-panel__meta">seit {stats.days.0.label}</span></h2>
+                <div class="fitypo-chart__plot"><canvas data-chart="saved" role="img" aria-label="Eingesparte Dateigröße je Tag, Werte in der folgenden Tabelle"></canvas></div>
             </section>
-            <section class="ficms-panel" aria-labelledby="fi-saved-title">
-                <h2 class="ficms-panel__title" id="fi-saved-title">Eingesparte Dateigröße <span class="ficms-panel__meta">seit {stats.days.0.label}</span></h2>
-                <div class="ficms-chart__plot"><canvas data-chart="saved" role="img" aria-label="Eingesparte Dateigröße je Tag, Werte in der folgenden Tabelle"></canvas></div>
-            </section>
-            <table class="ficms-chart__table visually-hidden" data-chart-table>
+            <table class="fitypo-chart__table visually-hidden" data-chart-table>
                 <caption>Verlauf seit {stats.days.0.label}</caption>
-                <thead><tr><th scope="col">Tag</th><th scope="col">Beschriebene Bilder</th><th scope="col">Eingesparte Dateigröße</th></tr></thead>
+                <thead><tr><th scope="col">Tag</th><f:if condition="{vision}"><th scope="col">Beschriebene Bilder</th></f:if><th scope="col">Eingesparte Dateigröße</th></tr></thead>
                 <tbody>
                     <f:for each="{stats.days}" as="day">
-                        <tr><th scope="row">{day.label}</th><td>{day.described}</td><td>{day.savedText}</td></tr>
+                        <tr><th scope="row">{day.label}</th><f:if condition="{vision}"><td>{day.described}</td></f:if><td>{day.savedText}</td></tr>
                     </f:for>
                 </tbody>
             </table>
@@ -54,27 +59,27 @@
 
     <f:if condition="{page.references}">
         <f:then>
-            <section class="ficms-progress__page" aria-labelledby="fi-page-title">
-                <div class="ficms-progress__page-head">
-                    <h2 class="ficms-panel__title" id="fi-page-title">{page.title}</h2>
-                    <fieldset class="ficms-progress__filters" id="fi-filters" data-live>
+            <section class="fitypo-progress__page" aria-labelledby="fi-page-title">
+                <div class="fitypo-progress__page-head">
+                    <h2 class="fitypo-panel__title" id="fi-page-title">{page.title}</h2>
+                    <fieldset class="fitypo-progress__filters" id="fi-filters" data-live>
                         <legend class="visually-hidden">Bilder dieser Seite filtern</legend>
-                        <label class="ficms-progress__filter"><input type="radio" name="fi-filter" value="all" checked> Alle <b><f:count subject="{page.references}" /></b></label>
+                        <label class="fitypo-progress__filter"><input type="radio" name="fi-filter" value="all" checked> Alle <b><f:count subject="{page.references}" /></b></label>
                         <f:for each="{categories}" as="category">
-                            <label class="ficms-progress__filter" data-category="{category.key}"><input type="radio" name="fi-filter" value="{category.key}"> {category.label} <b>{category.count}</b></label>
+                            <label class="fitypo-progress__filter" data-category="{category.key}"><input type="radio" name="fi-filter" value="{category.key}"> {category.label} <b>{category.count}</b></label>
                         </f:for>
                     </fieldset>
                 </div>
-                <f:if condition="{page.business.name}"><p class="ficms-progress__business"><span class="ficms-panel__meta">Unternehmen</span> {page.business.name}<f:if condition="{page.business.description}"> – {page.business.description}</f:if> <a class="ficms-progress__edit" href="{profileUrl}">Bearbeiten</a></p></f:if>
-                <div class="ficms-progress__images">
+                <f:if condition="{page.business.name}"><p class="fitypo-progress__business"><span class="fitypo-panel__meta">Unternehmen</span> {page.business.name}<f:if condition="{page.business.description}"> – {page.business.description}</f:if> <a class="fitypo-progress__edit" href="{profileUrl}">Bearbeiten</a></p></f:if>
+                <div class="fitypo-progress__images">
                     <f:for each="{page.references}" as="reference">
-                        <f:render partial="Workspace/Image" arguments="{reference: reference}" />
+                        <f:render partial="Workspace/Image" arguments="{reference: reference, vision: vision}" />
                     </f:for>
                 </div>
             </section>
         </f:then>
         <f:else>
-            <div class="ficms-progress__empty">
+            <div class="fitypo-progress__empty">
                 <f:if condition="{page}">
                     <f:then><p>Auf dieser Seite sind keine Bilder eingebunden. Wähle im Seitenbaum eine Seite mit Bildern.</p></f:then>
                     <f:else><p>Wähle im Seitenbaum eine Seite mit Bildern.</p></f:else>

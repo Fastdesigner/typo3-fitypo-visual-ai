@@ -2,11 +2,12 @@
 
 declare(strict_types=1);
 
-namespace Fastdesign\FicmsMedia\Middleware;
+namespace Fastdesign\FitypoMedia\Middleware;
 
-use Fastdesign\FicmsMedia\Media\ApiClient;
-use Fastdesign\FicmsMedia\Media\Compression;
-use Fastdesign\FicmsMedia\Media\Heartbeat;
+use Fastdesign\FitypoMedia\Media\ApiClient;
+use Fastdesign\FitypoMedia\Media\Compression;
+use Fastdesign\FitypoMedia\Media\Heartbeat;
+use Fastdesign\FitypoMedia\Media\Work;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Server\MiddlewareInterface;
@@ -16,11 +17,12 @@ use TYPO3\CMS\Core\Http\JsonResponse;
 /**
  * The two fiCMS endpoints fiCRM uses for fiCompress, answered for this TYPO3 site: the media
  * queue through `get` on /mcp.php and the result archive on /api/compress. Requests without
- * the installation token pass through to TYPO3 unchanged.
+ * the installation token pass through to TYPO3 unchanged. Each queue read is also the site's
+ * regular work step, so the site needs no cron job.
  */
 final readonly class RunnerBridge implements MiddlewareInterface
 {
-    public function __construct(private ApiClient $api, private Compression $compression, private Heartbeat $heartbeat) {}
+    public function __construct(private ApiClient $api, private Compression $compression, private Heartbeat $heartbeat, private Work $work) {}
 
     public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
     {
@@ -60,6 +62,7 @@ final readonly class RunnerBridge implements MiddlewareInterface
             $result = ['tools' => [$tool]];
         } elseif ($method === 'tools/call' && ($params['name'] ?? '') === 'get'
             && ($params['arguments']['type'] ?? '') === 'media' && ($params['arguments']['id'] ?? '') === 'pending-optimization') {
+            $this->work->step();
             $queue = $this->compression->candidates((int)($params['arguments']['data']['limit'] ?? 20), $request->getUri()->getHost());
             $result = ['structuredContent' => $queue, 'content' => [['type' => 'text', 'text' => json_encode($queue, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES)]]];
         } elseif ($method === 'tools/call') {
