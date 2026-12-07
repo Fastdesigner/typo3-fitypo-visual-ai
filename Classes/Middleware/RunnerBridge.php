@@ -31,9 +31,13 @@ final readonly class RunnerBridge implements MiddlewareInterface
             return $handler->handle($request);
         }
         if ($path === '/api/compress') {
+            // php://input reports no size; read at most one byte past the limit and let the import reject it.
             $body = $request->getBody();
-            $result = ($body->getSize() ?? PHP_INT_MAX) > 31_391_744 ? ['result' => false, 'error' => 'zip_invalid']
-                : $this->compression->import($body->getContents());
+            $zip = '';
+            while (!$body->eof() && strlen($zip) <= 31_391_744) {
+                $zip .= $body->read(1_048_576);
+            }
+            $result = $this->compression->import($zip);
             if (($result['optimized'] ?? 0) > 0) {
                 $this->heartbeat->report();
             }

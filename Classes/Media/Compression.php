@@ -151,10 +151,11 @@ final readonly class Compression
             return ['result' => false, 'error' => 'zip_store_failed'];
         }
         $archive = new \ZipArchive();
+        if ($archive->open($path) !== true) {
+            unlink($path);
+            return ['result' => false, 'error' => 'zip_open_failed'];
+        }
         try {
-            if ($archive->open($path) !== true) {
-                return ['result' => false, 'error' => 'zip_open_failed'];
-            }
             $manifest = json_decode((string)$archive->getFromName('manifest.json'), true);
             if (!is_array($manifest['images'] ?? null) || count($manifest['images']) > 20 || $archive->numFiles > 22) {
                 return ['result' => false, 'error' => 'manifest_invalid'];
