@@ -7,6 +7,7 @@ namespace Fastdesign\FicmsMedia\Command;
 use Fastdesign\FicmsMedia\Media\Analysis;
 use Fastdesign\FicmsMedia\Media\ApiClient;
 use Fastdesign\FicmsMedia\Media\Compression;
+use Fastdesign\FicmsMedia\Media\Heartbeat;
 use Fastdesign\FicmsMedia\Media\PageMedia;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -25,6 +26,7 @@ final class WorkCommand extends Command
         private readonly Compression $compression,
         private readonly PageMedia $media,
         private readonly ApiClient $api,
+        private readonly Heartbeat $heartbeat,
     ) {
         parent::__construct();
     }
@@ -47,6 +49,7 @@ final class WorkCommand extends Command
             }
         }
         $this->analysis->work(5);
+        $this->heartbeat->report();
         return self::SUCCESS;
     }
 }

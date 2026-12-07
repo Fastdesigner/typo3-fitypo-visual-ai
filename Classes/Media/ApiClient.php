@@ -128,6 +128,30 @@ final readonly class ApiClient
             && hash_equals(hash_hmac('sha256', $time . "\n" . $payload, hash_hmac('sha256', 'ficms-ai-run', $token)), $signature);
     }
 
+    /** Sends heartbeat contributions; true when the API accepted all of them. */
+    public function heartbeat(array $contributions): bool
+    {
+        try {
+            [$status, $data] = $this->request('POST', '/v1/status', ['timeout' => 10, 'json' => ['update' => ['contributions' => $contributions]]]);
+        } catch (\Exception) {
+            return false;
+        }
+        foreach (array_keys($contributions) as $key) {
+            if (empty($data['contributions'][$key]['accepted'])) {
+                error_log(sprintf('fiCMS Media heartbeat %s rejected (%s).', $key, $data['contributions'][$key]['error'] ?? $status));
+                return false;
+            }
+        }
+        return $status === 200;
+    }
+
+    /** fiCRM addresses this site with the installation token, like a fiCMS installation. */
+    public function isInstallationToken(#[\SensitiveParameter] string $bearer): bool
+    {
+        $token = $this->token();
+        return $token !== '' && hash_equals($token, $bearer);
+    }
+
     private function request(string $method, string $path, array $options, #[\SensitiveParameter] ?string $token = null): array
     {
         $token ??= $this->token();
