@@ -20,11 +20,7 @@ The host must serve `/fitypo-media/mcp`, `/webhook/ai-run`, `/mcp.php` and `/api
 
 ## Install
 
-Install it like any other TYPO3 extension in a Composer project. The package is public; activation and all paid functions are gated by the order and activation code, not by access to the code. Until the package is listed on Packagist, add the GitHub repository once:
-
-```sh
-composer config repositories.fitypo-media vcs https://github.com/Fastdesigner/typo3-fitypo-visual-ai
-```
+Install it like any other TYPO3 extension in a Composer project ([Packagist](https://packagist.org/packages/fastdesign/fitypo-media)). The package is public; activation and all paid functions are gated by the order and activation code, not by access to the code.
 
 Install and initialize it:
 
