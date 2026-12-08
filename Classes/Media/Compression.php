@@ -18,7 +18,7 @@ use TYPO3\CMS\Core\Resource\StorageRepository;
 
 final readonly class Compression
 {
-    private const TABLE = 'tx_fitypomedia_compress';
+    private const TABLE = 'tx_fitypo_compress';
     public const MAX_BYTES = 10_000_000;
 
     public function __construct(private ConnectionPool $database, private ResourceFactory $files, private StorageRepository $storage) {}

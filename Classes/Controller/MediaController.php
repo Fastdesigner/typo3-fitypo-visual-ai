@@ -23,7 +23,7 @@ use TYPO3\CMS\Core\Page\AssetCollector;
 
 final readonly class MediaController
 {
-    private const ROUTE = 'web_fitypo_media';
+    private const ROUTE = 'web_fitypo';
 
     public function __construct(
         private ModuleTemplateFactory $templates,
@@ -85,11 +85,11 @@ final readonly class MediaController
             }
         }
 
-        $this->assets->addStyleSheet('fitypo-media-brand', 'EXT:fitypo_media/Resources/Public/Css/onboarding.css');
+        $this->assets->addStyleSheet('fitypo-media-brand', 'EXT:fitypo/Resources/Public/Css/onboarding.css');
         $siteRoots = [];
         if (!$setup) {
-            $this->assets->addStyleSheet('fitypo-media-workspace', 'EXT:fitypo_media/Resources/Public/Css/media.css');
-            $this->assets->addJavaScript('fitypo-media-progress', 'EXT:fitypo_media/Resources/Public/JavaScript/media.js', ['type' => 'module']);
+            $this->assets->addStyleSheet('fitypo-media-workspace', 'EXT:fitypo/Resources/Public/Css/media.css');
+            $this->assets->addJavaScript('fitypo-media-progress', 'EXT:fitypo/Resources/Public/JavaScript/media.js', ['type' => 'module']);
         }
         if (!$setup && empty($context['references'])) {
             foreach ($this->media->siteRoots($request->getUri()) as $root) {

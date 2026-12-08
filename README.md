@@ -22,21 +22,15 @@ The host must serve `/fitypo-media/mcp`, `/webhook/ai-run`, `/mcp.php` and `/api
 
 Install it like any other TYPO3 extension. The package is public; activation and all paid functions are gated by the order and activation code, not by access to the code.
 
-**TYPO3 without Composer:** download `fitypo_media_<version>.zip` from the [latest release](https://github.com/Fastdesigner/typo3-fitypo-visual-ai/releases/latest), open **System → Extensions**, choose **Upload Extension**, select the file and upload it. TYPO3 installs and activates the extension and creates its tables. For an update, upload the newer file with **Overwrite** selected.
+**TYPO3 without Composer:** open **System → Extensions**, switch to **Get Extensions**, choose **Update now** if the list is empty or older than a day, search for **fiTypo** and select **Import and Install**. TYPO3 downloads the extension from the [TYPO3 Extension Repository](https://extensions.typo3.org/extension/fitypo), activates it and creates its tables. Updates appear in the same module.
 
-On a fresh TYPO3 14.3 installation without any extension of its own (for example only the bundled Camino theme), TYPO3 cannot install an extension in the same step as the upload and reports "Extension fitypo_media is not available". Install it in two steps instead:
-
-1. **System → Settings → Configure extensions… → extensionmanager**: clear **Install extensions automatically after download from TER or file upload** and save.
-2. **System → Extensions → Upload Extension**: upload the file.
-3. Click **Activate** in the fiTypo row. TYPO3 creates the tables.
-
-Afterwards the option can be switched on again.
+Without access to the TYPO3 Extension Repository, download `fitypo_<version>.zip` from the [latest release](https://github.com/Fastdesigner/typo3-fitypo-visual-ai/releases/latest) and upload it with **Upload Extension** in the same module. On a fresh TYPO3 14.3 installation without any extension of its own, TYPO3 cannot install an uploaded file in the same step and reports "Extension fitypo is not available". Then clear **Install extensions automatically after download from TER or file upload** under **System → Settings → Configure extensions… → extensionmanager**, upload the file, click **Activate** in the fiTypo row and switch the option on again.
 
 **TYPO3 with Composer** ([Packagist](https://packagist.org/packages/fastdesign/fitypo-media)); TYPO3 does not install extensions through the backend in this mode:
 
 ```sh
-composer require fastdesign/fitypo-media:^0.1
-vendor/bin/typo3 extension:setup -e fitypo_media
+composer require fastdesign/fitypo-media:^0.2
+vendor/bin/typo3 extension:setup -e fitypo
 ```
 
 Only TYPO3 administrators in the live workspace can open the test module. The person ordering or activating the token does not have to enter any background processing settings.
