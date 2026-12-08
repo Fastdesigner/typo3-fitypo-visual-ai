@@ -7,12 +7,25 @@ namespace Fastdesign\FitypoMedia\Media;
 use RuntimeException;
 use TYPO3\CMS\Core\Core\Environment;
 use TYPO3\CMS\Core\Http\RequestFactory;
+use TYPO3\CMS\Core\Registry;
 
 final readonly class ApiClient
 {
     private const API = 'https://api.ficms.de';
 
-    public function __construct(private RequestFactory $http) {}
+    public function __construct(private RequestFactory $http, private Registry $registry) {}
+
+    public function rememberAccess(array $access): void
+    {
+        $this->registry->set('fitypo', 'access', ['status' => $access['status'], 'checked_at' => time()]);
+    }
+
+    /** The frontend only reads the worker's last access check; it never contacts the API. */
+    public function hasActiveAccess(): bool
+    {
+        $access = $this->registry->get('fitypo', 'access', []);
+        return ($access['status'] ?? '') === 'active' && ($access['checked_at'] ?? 0) >= time() - 7 * 86400;
+    }
 
     /**
      * The booked product as the API resolves it: fiTypo Media optimises images, fiTypo Visual AI

@@ -22,6 +22,7 @@ CREATE TABLE tx_fitypo_compress (
     owner_uid int unsigned DEFAULT 0 NOT NULL,
     page_uid int unsigned DEFAULT 0 NOT NULL,
     source_uid int unsigned DEFAULT 0 NOT NULL,
+    processed_uid int unsigned DEFAULT 0 NOT NULL,
     output_uid int unsigned DEFAULT 0 NOT NULL,
     source_hash varchar(64) DEFAULT '' NOT NULL,
     source_size int unsigned DEFAULT 0 NOT NULL,
@@ -30,5 +31,6 @@ CREATE TABLE tx_fitypo_compress (
     changed_at int unsigned DEFAULT 0 NOT NULL,
     PRIMARY KEY (uid),
     UNIQUE KEY compression_source (owner_uid, page_uid, source_uid, source_hash),
+    KEY compression_variant (source_uid, processed_uid),
     KEY compression_queue (state, uid)
 );

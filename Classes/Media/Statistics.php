@@ -47,10 +47,10 @@ final readonly class Statistics
             'SELECT MIN(a.changed_at) FROM tx_fitypo_analysis a JOIN (' . self::VISIBLE . ') v ON v.uid = a.reference_uid'
             . " WHERE a.state = 'applied' GROUP BY a.reference_uid",
         )->fetchFirstColumn();
-        // Latest finished optimisation of each original used in visible content.
+        // Each current variant visitors load contributes its own completed saving.
         $files = $db->executeQuery(
             'SELECT j.changed_at, j.source_size, j.output_size FROM tx_fitypo_compress j'
-            . ' WHERE j.uid IN (SELECT MAX(uid) FROM tx_fitypo_compress WHERE source_uid IN (SELECT uid_local FROM (' . self::VISIBLE . ') v) GROUP BY source_uid)'
+            . ' WHERE j.uid IN (' . Compression::CURRENT_JOBS . ') AND j.source_uid IN (SELECT uid_local FROM (' . self::VISIBLE . ') v)'
             . " AND j.state = 'ready' AND j.output_size < j.source_size",
         )->fetchAllAssociative();
 

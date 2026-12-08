@@ -8,22 +8,40 @@ use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\ParameterType;
 use RuntimeException;
+use TYPO3\CMS\Core\Cache\CacheManager;
 use TYPO3\CMS\Core\Core\Environment;
 use TYPO3\CMS\Core\Database\Connection;
 use TYPO3\CMS\Core\Database\ConnectionPool;
+use TYPO3\CMS\Core\Registry;
 use TYPO3\CMS\Core\Resource\Enum\DuplicationBehavior;
 use TYPO3\CMS\Core\Resource\File;
-use TYPO3\CMS\Core\Resource\ResourceFactory;
+use TYPO3\CMS\Core\Resource\ProcessedFile;
+use TYPO3\CMS\Core\Resource\ProcessedFileRepository;
 use TYPO3\CMS\Core\Resource\StorageRepository;
 
 final readonly class Compression
 {
     private const TABLE = 'tx_fitypo_compress';
+    /** Visitors load TYPO3's processed variants, so only their current jobs count and deliver. */
+    public const CURRENT_JOBS = 'SELECT MAX(j.uid) FROM tx_fitypo_compress j WHERE j.processed_uid > 0'
+        . ' AND EXISTS (SELECT 1 FROM sys_file_processedfile p WHERE p.uid = j.processed_uid AND p.original = j.source_uid)'
+        . ' GROUP BY j.source_uid, j.processed_uid';
+    /** A page whose images have no variant yet is re-rendered at most this often, so its variants are found. */
+    private const DISCOVERY_INTERVAL = 7 * 86400;
     public const MAX_BYTES = 10_000_000;
 
-    public function __construct(private ConnectionPool $database, private ResourceFactory $files, private StorageRepository $storage) {}
+    public function __construct(
+        private ConnectionPool $database,
+        private StorageRepository $storage,
+        private ProcessedFileRepository $processed,
+        private CacheManager $cache,
+        private Registry $registry,
+    ) {}
 
-    /** Queues each supported original of the page once; a failed run retries after a day. */
+    /**
+     * Variants are found while TYPO3 renders a page. A cached page whose images have none yet is
+     * refreshed, at most once per interval, so its next visit finds them. Returns 1 for a refreshed page.
+     */
     public function ensure(array $page): int
     {
         $files = [];
@@ -32,45 +50,100 @@ final readonly class Compression
                 $files[$reference['fileId']] = true;
             }
         }
-        $jobs = $this->forFiles(array_keys($files));
-        $queued = 0;
-        foreach (array_keys($files) as $fileId) {
-            $job = $jobs[$fileId] ?? null;
-            if ($job !== null && ($job['state'] !== 'failed' || $job['changed_at'] > time() - 86400)) {
-                continue;
-            }
-            try {
-                $file = $this->files->getFileObject($fileId);
-                $source = $this->source($file);
-            } catch (\Exception) {
-                continue;
-            }
-            $identity = ['page_uid' => $page['id'], 'source_uid' => $fileId, 'source_hash' => hash('sha256', $source)];
-            try {
-                $this->db()->insert(self::TABLE, $identity + ['source_size' => strlen($source), 'changed_at' => time()]);
-            } catch (UniqueConstraintViolationException) {
-                $this->db()->update(self::TABLE, ['state' => 'queued', 'changed_at' => time()], $identity + ['owner_uid' => 0, 'state' => 'failed']);
-            }
-            $queued++;
+        if ($files === []) {
+            return 0;
         }
-        return $queued;
+        $known = $this->db()->executeQuery(
+            'SELECT DISTINCT source_uid FROM ' . self::TABLE . ' WHERE processed_uid > 0 AND source_uid IN (?)',
+            [array_keys($files)], [ArrayParameterType::INTEGER],
+        )->fetchFirstColumn();
+        $refreshed = $this->registry->get('fitypo', 'discovery', []);
+        if (count($known) >= count($files) || ($refreshed[$page['id']] ?? 0) > time() - self::DISCOVERY_INTERVAL) {
+            return 0;
+        }
+        $refreshed[$page['id']] = time();
+        $this->registry->set('fitypo', 'discovery', array_filter($refreshed, static fn (int $time): bool => $time > time() - self::DISCOVERY_INTERVAL));
+        $this->cache->flushCachesInGroupByTags('pages', ['pageId_' . $page['id']]);
+        return 1;
     }
 
-    /** Latest job per original file. */
+    /** Current variant jobs, aggregated for each original. */
     public function forFiles(array $files): array
     {
         if ($files === []) {
             return [];
         }
         $jobs = $this->db()->executeQuery(
-            'SELECT state, source_uid, source_size, output_size, changed_at FROM ' . self::TABLE
-            . ' WHERE uid IN (SELECT MAX(uid) FROM ' . self::TABLE . ' WHERE source_uid IN (?) GROUP BY source_uid)',
+            "SELECT source_uid, CASE WHEN SUM(CASE WHEN state IN ('queued', 'running') THEN 1 ELSE 0 END) > 0 THEN 'queued'"
+            . " WHEN SUM(CASE WHEN state = 'ready' THEN 1 ELSE 0 END) > 0 THEN 'ready'"
+            . " WHEN SUM(CASE WHEN state = 'failed' THEN 1 ELSE 0 END) > 0 THEN 'failed' ELSE 'no_savings' END AS state,"
+            . " SUM(CASE WHEN state = 'ready' THEN source_size ELSE 0 END) AS source_size,"
+            . " SUM(CASE WHEN state = 'ready' THEN output_size ELSE 0 END) AS output_size, MAX(changed_at) AS changed_at"
+            . ' FROM ' . self::TABLE . ' WHERE uid IN (' . self::CURRENT_JOBS . ') AND source_uid IN (?) GROUP BY source_uid',
             [array_map('intval', $files)], [ArrayParameterType::INTEGER],
         )->fetchAllAssociative();
         return array_column(array_map(static fn (array $job): array => [
             'state' => $job['state'], 'source_uid' => (int)$job['source_uid'], 'source_size' => (int)$job['source_size'],
             'output_size' => (int)$job['output_size'], 'changed_at' => (int)$job['changed_at'],
         ], $jobs), null, 'source_uid');
+    }
+
+    /** One read for all URL mappings, including FAL data to avoid an output lookup per image. */
+    public function deliveryJobs(): array
+    {
+        $rows = $this->db()->executeQuery(
+            'SELECT j.*, f.storage AS output_storage, f.identifier AS output_identifier, f.name AS output_name, f.missing AS output_missing'
+            . ' FROM ' . self::TABLE . ' j LEFT JOIN sys_file f ON f.uid = j.output_uid'
+            . ' WHERE j.uid IN (' . self::CURRENT_JOBS . ')',
+        )->fetchAllAssociative();
+        $jobs = [];
+        foreach ($rows as $row) {
+            $jobs[$row['source_uid'] . ':' . $row['processed_uid']] = $row;
+        }
+        return $jobs;
+    }
+
+    /** Discover a variant or retry a stale mapping. The worker reads and hashes the bytes later. */
+    public function queueRendered(ProcessedFile $file, int $pageId, ?array $job): void
+    {
+        if ($job === null) {
+            try {
+                $this->db()->insert(self::TABLE, [
+                    'page_uid' => $pageId, 'source_uid' => $file->getOriginalFile()->getUid(), 'processed_uid' => $file->getUid(),
+                    'source_hash' => self::unhashed($file->getUid()), 'changed_at' => time(),
+                ]);
+            } catch (UniqueConstraintViolationException) {
+                // A parallel rendering of this page discovered the variant first.
+            }
+            return;
+        }
+        $this->db()->update(self::TABLE, [
+            'state' => 'queued', 'source_hash' => self::unhashed((int)$job['processed_uid']), 'source_size' => 0, 'output_uid' => 0, 'output_size' => 0, 'changed_at' => time(),
+        ], ['uid' => $job['uid'], 'state' => $job['state'], 'source_hash' => $job['source_hash']]);
+    }
+
+    /** Distinct per variant until the worker hashes the bytes, so variants of one image never collide on a unique key. */
+    private static function unhashed(int $processedUid): string
+    {
+        return 'pending-' . $processedUid;
+    }
+
+    public static function supportsVariant(ProcessedFile $file): bool
+    {
+        return $file->getUid() > 0 && !self::isSocialImage($file) && $file->getTaskIdentifier() === 'Image.CropScaleMask' && !$file->usesOriginalFile()
+            && $file->getOriginalFile()->getUid() > 0 && self::supports($file->getOriginalFile()) && $file->getOriginalFile()->getStorage()->isPublic()
+            && $file->getStorage()->isPublic() && $file->exists();
+    }
+
+    /**
+     * EXT:seo processes og:image and twitter:image with exactly crop + maxWidth 2000. Link previews on
+     * social networks and in messengers cannot show AVIF, so these keep TYPO3's own file.
+     */
+    private static function isSocialImage(ProcessedFile $file): bool
+    {
+        $configuration = $file->getProcessingConfiguration();
+        unset($configuration['crop']);
+        return $configuration === ['maxWidth' => 2000];
     }
 
     public static function supports(File $file): bool
@@ -86,7 +159,7 @@ final readonly class Compression
     public function demand(): array
     {
         $row = $this->db()->executeQuery(
-            'SELECT COUNT(*) AS open, MIN(changed_at) AS oldest FROM ' . self::TABLE . ' WHERE state = ?', ['queued'],
+            'SELECT COUNT(*) AS open, MIN(changed_at) AS oldest FROM ' . self::TABLE . ' WHERE state = ? AND processed_uid > 0', ['queued'],
         )->fetchAssociative();
         $oldest = (int)($row['oldest'] ?? 0);
         return ['open' => (int)$row['open'], 'oldest' => $oldest > 0 ? min(self::day(time()), self::day($oldest)) : null];
@@ -114,26 +187,33 @@ final readonly class Compression
         return $rows;
     }
 
-    /** Up to 20 queued originals in the fiCMS fiCompress format, addressed by their public URL on $host. */
+    /** Up to 20 queued variants in the unchanged fiCMS fiCompress format; the worker hashes their bytes here. */
     public function candidates(int $limit, string $host): array
     {
         $db = $this->db();
-        $jobs = $db->select(['*'], self::TABLE, ['state' => 'queued'], orderBy: ['uid' => 'ASC'], limit: max(1, min(20, $limit)))->fetchAllAssociative();
+        $jobs = $db->executeQuery(
+            'SELECT * FROM ' . self::TABLE . ' WHERE state = ? AND processed_uid > 0 ORDER BY uid LIMIT ' . max(1, min(20, $limit)), ['queued'],
+        )->fetchAllAssociative();
         $images = [];
         foreach ($jobs as $job) {
             try {
-                $file = $this->files->getFileObject((int)$job['source_uid']);
+                $file = $this->jobFile($job);
                 $url = $file->getStorage()->isPublic() ? (string)$file->getPublicUrl() : '';
-                if ($url === '' || !hash_equals($job['source_hash'], hash('sha256', $this->source($file)))) {
-                    throw new RuntimeException('Source unavailable or changed.');
+                $source = $this->source($file);
+                $hash = hash('sha256', $source);
+                if ($url === '') {
+                    throw new RuntimeException('Source unavailable.');
                 }
+                $db->update(self::TABLE, ['source_hash' => $hash, 'source_size' => strlen($source)], ['uid' => $job['uid'], 'state' => 'queued']);
+                $url = str_starts_with($url, '//') ? 'https:' . $url
+                    : (parse_url($url, PHP_URL_SCHEME) ? $url : 'https://' . $host . '/' . ltrim($url, '/'));
                 $images[] = [
-                    'id' => (int)$job['uid'], 'url' => 'https://' . $host . '/' . ltrim($url, '/'),
-                    'sha256' => $job['source_hash'], 'types_hash' => self::TYPES_HASH,
+                    'id' => (int)$job['uid'], 'url' => $url,
+                    'sha256' => $hash, 'types_hash' => self::TYPES_HASH,
                     'outputs' => ['original' => ['extension' => 'avif', 'width' => (int)$file->getProperty('width')]],
                 ];
             } catch (\Exception) {
-                // A changed original is queued again with its new hash by the next worker run.
+                // A missing or regenerated variant is found again by the next rendering of its page.
                 $db->update(self::TABLE, ['state' => 'failed', 'changed_at' => time()], ['uid' => $job['uid'], 'state' => 'queued']);
             }
         }
@@ -161,12 +241,22 @@ final readonly class Compression
                 return ['result' => false, 'error' => 'manifest_invalid'];
             }
             $result = ['result' => true, 'optimized' => 0, 'skipped' => 0, 'failed' => 0, 'saved_bytes' => 0, 'images' => []];
+            $sources = [];
             foreach ($manifest['images'] as $entry) {
-                $outcome = $this->importImage($archive, is_array($entry) ? $entry : []);
+                try {
+                    $outcome = $this->importImage($archive, is_array($entry) ? $entry : []);
+                } catch (\Exception) {
+                    $outcome = ['id' => (int)($entry['id'] ?? 0), 'status' => 'failed', 'error' => 'image_unavailable'];
+                }
+                if (isset($outcome['source_uid'])) {
+                    $sources[] = $outcome['source_uid'];
+                    unset($outcome['source_uid']);
+                }
                 $result[$outcome['status']]++;
                 $result['saved_bytes'] += $outcome['saved_bytes'] ?? 0;
                 $result['images'][] = $outcome;
             }
+            $this->flushPages(array_unique($sources));
             return $result;
         } finally {
             $archive->close();
@@ -186,37 +276,62 @@ final readonly class Compression
             return ['id' => $uid, 'status' => 'failed', 'error' => 'output_invalid'];
         }
         $db = $this->db();
-        return $db->transactional(function () use ($db, $uid, $entry, $bytes): array {
+        return $db->transactional(function () use ($db, $uid, $entry, $bytes, $dimensions): array {
             $job = $db->executeQuery('SELECT * FROM ' . self::TABLE . ' WHERE uid = ? FOR UPDATE', [$uid], [ParameterType::INTEGER])->fetchAssociative();
             if (!$job || $job['state'] !== 'queued' || !hash_equals($job['source_hash'], $entry['sha256'])
                 || ($entry['types_hash'] ?? '') !== self::TYPES_HASH) {
                 return ['id' => $uid, 'status' => 'skipped', 'error' => 'source_changed'];
             }
-            $original = $this->files->getFileObject((int)$job['source_uid']);
-            if (!hash_equals($job['source_hash'], hash('sha256', $this->source($original)))) {
+            try {
+                $source = $this->jobFile($job);
+                $unchanged = hash_equals($job['source_hash'], hash('sha256', $this->source($source)));
+            } catch (\Exception) {
+                $unchanged = false;
+            }
+            if (!$unchanged) {
+                $db->update(self::TABLE, ['state' => 'failed', 'changed_at' => time()], ['uid' => $uid]);
                 return ['id' => $uid, 'status' => 'skipped', 'error' => 'source_changed'];
+            }
+            $width = (int)$source->getProperty('width');
+            $height = (int)$source->getProperty('height');
+            if ($width > 0 && $height > 0 && ($dimensions[0] !== $width || $dimensions[1] !== $height)) {
+                $db->update(self::TABLE, ['state' => 'failed', 'changed_at' => time()], ['uid' => $uid]);
+                return ['id' => $uid, 'status' => 'failed', 'error' => 'output_dimensions'];
             }
             if (strlen($bytes) >= (int)$job['source_size']) {
                 $db->update(self::TABLE, ['state' => 'no_savings', 'changed_at' => time()], ['uid' => $uid]);
                 return ['id' => $uid, 'status' => 'skipped', 'error' => 'no_savings'];
             }
-            $file = $this->store($original, $job['source_hash'], $bytes);
+            $file = $this->store($source->getOriginalFile(), $job['source_hash'], $bytes);
             $db->update(self::TABLE, ['state' => 'ready', 'output_uid' => $file->getUid(), 'output_size' => $file->getSize(), 'changed_at' => time()], ['uid' => $uid]);
-            return ['id' => $uid, 'status' => 'optimized', 'saved_bytes' => (int)$job['source_size'] - $file->getSize()];
+            return ['id' => $uid, 'status' => 'optimized', 'saved_bytes' => (int)$job['source_size'] - $file->getSize(), 'source_uid' => (int)$job['source_uid']];
         });
     }
 
     /** The AVIF is a separate FAL file; the original and its references stay unchanged. */
     private function store(File $original, string $hash, string $bytes): File
     {
-        $storage = $this->storage->getDefaultStorage() ?? throw new RuntimeException('No default file storage.');
-        $root = $storage->getFolder('/user_upload/');
+        $storage = $this->storage->getDefaultStorage() ?? $original->getStorage();
+        if (!$storage->isPublic()) {
+            $storage = $original->getStorage();
+        }
+        if (!$storage->isPublic()) {
+            throw new RuntimeException('No public output storage.');
+        }
+        $root = $storage->getRootLevelFolder();
+        $root = $storage->hasFolderInFolder('user_upload', $root)
+            ? $storage->getFolderInFolder('user_upload', $root)
+            : $storage->createFolder('user_upload', $root);
         $folder = $storage->hasFolderInFolder('fitypo-optimized', $root)
             ? $storage->getFolderInFolder('fitypo-optimized', $root)
             : $storage->createFolder('fitypo-optimized', $root);
         $name = 'fitypo-' . $original->getUid() . '-' . substr($hash, 0, 20) . '.avif';
         if ($folder->hasFile($name)) {
-            return $folder->getFile($name);
+            $file = $folder->getFile($name);
+            if (!$file instanceof File) {
+                throw new RuntimeException('Stored AVIF unavailable.');
+            }
+            return $file;
         }
         $temporary = tempnam(Environment::getVarPath(), 'fitypo-avif-');
         if ($temporary === false || file_put_contents($temporary, $bytes, LOCK_EX) !== strlen($bytes)) {
@@ -236,9 +351,41 @@ final readonly class Compression
         return (new \DateTimeImmutable('@' . $time))->setTimezone(new \DateTimeZone('Europe/Berlin'))->format('Y-m-d');
     }
 
-    private function source(File $file): string
+    private function jobFile(array $job): ProcessedFile
     {
-        if (!self::supports($file)) {
+        $file = $this->processed->findByUid((int)$job['processed_uid']);
+        if ($file->getOriginalFile()->getUid() !== (int)$job['source_uid'] || !self::supportsVariant($file)) {
+            throw new RuntimeException('Processed image unavailable or changed.');
+        }
+        return $file;
+    }
+
+    /** Invalidate all known uses once, including pages on which a variant was discovered. */
+    private function flushPages(array $sources): void
+    {
+        if ($sources === []) {
+            return;
+        }
+        $pages = $this->db()->executeQuery(
+            'SELECT page_uid FROM ' . self::TABLE . ' WHERE source_uid IN (?)'
+            . " UNION SELECT CASE WHEN r.tablenames = 'pages' THEN r.uid_foreign ELSE COALESCE(c.pid, r.pid) END"
+            . " FROM sys_file_reference r LEFT JOIN tt_content c ON r.tablenames = 'tt_content' AND c.uid = r.uid_foreign"
+            . ' WHERE r.uid_local IN (?) AND r.deleted = 0',
+            [$sources, $sources], [ArrayParameterType::INTEGER, ArrayParameterType::INTEGER],
+        )->fetchFirstColumn();
+        $tags = array_map(static fn (int $page): string => 'pageId_' . $page, array_filter(array_map('intval', $pages)));
+        try {
+            if ($tags !== []) {
+                $this->cache->flushCachesInGroupByTags('pages', array_values(array_unique($tags)));
+            }
+        } catch (\Exception) {
+            // The imported files stay; the pages show them once their cache expires.
+        }
+    }
+
+    private function source(ProcessedFile $file): string
+    {
+        if (!self::supportsVariant($file) || $file->getSize() > self::MAX_BYTES) {
             throw new RuntimeException('Unsupported image for fiCompress.');
         }
         $contents = $file->getContents();

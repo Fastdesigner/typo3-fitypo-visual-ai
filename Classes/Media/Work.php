@@ -13,7 +13,7 @@ use Psr\Http\Message\UriInterface;
 final readonly class Work
 {
     /** New jobs per contact, so a large site is taken on gradually. */
-    private const QUEUE_LIMIT = 40;
+    public const QUEUE_LIMIT = 40;
     /** Analyses started per contact; each finished one starts the next. */
     private const STARTS = 2;
 
@@ -30,6 +30,7 @@ final readonly class Work
     {
         $this->analysis->applyReady();
         $access = $this->api->access();
+        $this->api->rememberAccess($access);
         if ($access['status'] !== 'active') {
             return;
         }
