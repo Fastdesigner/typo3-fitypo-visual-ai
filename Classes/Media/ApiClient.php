@@ -99,10 +99,12 @@ final readonly class ApiClient
 
     public function startAnalysis(string $key, int $reference, array $context, string $image): string
     {
-        $base = rtrim((string)$context['site'], '/');
-        if (parse_url($base, PHP_URL_SCHEME) !== 'https' || parse_url($base, PHP_URL_PATH) !== null) {
-            throw new RuntimeException('The site must have an HTTPS root URL.');
+        // The analysis endpoints answer at the host root, also for a site below a path.
+        $site = parse_url((string)$context['site']);
+        if (($site['scheme'] ?? '') !== 'https' || ($site['host'] ?? '') === '') {
+            throw new RuntimeException('The site must be served over HTTPS.');
         }
+        $base = 'https://' . $site['host'] . (isset($site['port']) ? ':' . $site['port'] : '');
         [$status, $data] = $this->request('POST', '/v1/ai/runs', [
             'timeout' => 15,
             'json' => [

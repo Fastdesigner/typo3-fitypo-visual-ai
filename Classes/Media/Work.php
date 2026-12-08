@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Fastdesign\FitypoMedia\Media;
 
+use Psr\Http\Message\UriInterface;
+
 /**
  * The site's work without a cron job. fiCompress looks in regularly through fiCRM, and each
  * finished AI text calls back; both carry the work forward. Activation starts it.
@@ -23,8 +25,8 @@ final readonly class Work
         private Heartbeat $heartbeat,
     ) {}
 
-    /** Queues new images of the booked product and reports the backlog. */
-    public function step(): void
+    /** Queues new images of the booked product and reports the backlog; $request resolves relative site bases. */
+    public function step(UriInterface $request): void
     {
         $this->analysis->applyReady();
         $access = $this->api->access();
@@ -33,7 +35,7 @@ final readonly class Work
         }
         $queued = 0;
         foreach ($this->media->imagePages() as $pageId) {
-            $page = $this->media->context($pageId);
+            $page = $this->media->context($pageId, $request);
             if ($page) {
                 $queued += $this->compression->ensure($page) + ($access['vision'] ? $this->analysis->ensure($page) : 0);
             }

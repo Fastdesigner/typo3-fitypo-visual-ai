@@ -62,7 +62,7 @@ final readonly class RunnerBridge implements MiddlewareInterface
             $result = ['tools' => [$tool]];
         } elseif ($method === 'tools/call' && ($params['name'] ?? '') === 'get'
             && ($params['arguments']['type'] ?? '') === 'media' && ($params['arguments']['id'] ?? '') === 'pending-optimization') {
-            $this->work->step();
+            $this->work->step($request->getUri());
             $queue = $this->compression->candidates((int)($params['arguments']['data']['limit'] ?? 20), $request->getUri()->getHost());
             $result = ['structuredContent' => $queue, 'content' => [['type' => 'text', 'text' => json_encode($queue, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES)]]];
         } elseif ($method === 'tools/call') {

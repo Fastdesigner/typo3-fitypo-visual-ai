@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Fastdesign\FitypoMedia\Media;
 
+use Psr\Http\Message\UriInterface;
 use TYPO3\CMS\Core\Database\ConnectionPool;
 use TYPO3\CMS\Core\Database\Query\Restriction\DeletedRestriction;
 use TYPO3\CMS\Core\Database\Query\Restriction\HiddenRestriction;
@@ -35,11 +36,22 @@ final readonly class PageMedia
         return count($sites) === 1 ? reset($sites) : null;
     }
 
-    public function siteRoots(): array
+    /**
+     * The site's absolute URL. A relative base (`base: /`) is served on whatever host the request
+     * came in on, so it takes that request's origin, as TYPO3's own links do.
+     */
+    public static function siteUrl(Site $site, UriInterface $request): UriInterface
+    {
+        $base = $site->getBase();
+        return $base->getHost() !== '' ? $base
+            : $base->withScheme($request->getScheme())->withHost($request->getHost())->withPort($request->getPort());
+    }
+
+    public function siteRoots(UriInterface $request): array
     {
         return array_values(array_map(static fn (Site $site): array => [
             'id' => $site->getRootPageId(),
-            'host' => $site->getBase()->getHost(),
+            'host' => self::siteUrl($site, $request)->getHost(),
         ], $this->sites->getAllSites()));
     }
 
@@ -112,7 +124,7 @@ final readonly class PageMedia
             ->orderBy('c.pid')->executeQuery()->fetchFirstColumn());
     }
 
-    public function context(int $pageId): ?array
+    public function context(int $pageId, UriInterface $request): ?array
     {
         if ($pageId < 1) {
             return null;
@@ -170,7 +182,7 @@ final readonly class PageMedia
             ['description'], 'pages', ['uid' => $site->getRootPageId(), 'deleted' => 0],
         )->fetchAssociative();
         return [
-            'id' => $pageId, 'title' => $page['title'], 'site' => (string)$site->getBase(), 'siteIdentifier' => $site->getIdentifier(), 'language' => $language,
+            'id' => $pageId, 'title' => $page['title'], 'site' => (string)self::siteUrl($site, $request), 'siteIdentifier' => $site->getIdentifier(), 'language' => $language,
             'business' => BusinessContext::forSite($site, $root ?: []), 'references' => $references,
         ];
     }

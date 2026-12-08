@@ -56,8 +56,8 @@ final readonly class MediaController
             $pageId = $site ? $this->media->firstImagePage($site) : 0;
         }
         $site = $setup ? $this->media->siteForSetup($pageId) : null;
-        $domain = strtolower($site?->getBase()->getHost() ?? '');
-        $context = $setup ? null : $this->media->context($pageId);
+        $domain = strtolower($site ? PageMedia::siteUrl($site, $request->getUri())->getHost() : '');
+        $context = $setup ? null : $this->media->context($pageId, $request->getUri());
         $url = $this->uri->buildUriFromRoute(self::ROUTE, ['id' => $pageId]);
         $setupUrl = $this->uri->buildUriFromRoute(self::ROUTE, ['id' => $pageId, 'setup' => 1]);
         $protection = $this->protection->createFromRequest($request);
@@ -76,7 +76,7 @@ final readonly class MediaController
                     && $this->api->activate($domain, $code);
                 if ($connected) {
                     // The first step queues the images and reports them, so fiCompress takes over at once.
-                    $this->work->step();
+                    $this->work->step($request->getUri());
                     return new RedirectResponse($url, 303);
                 }
                 $setupFailed = true;
@@ -92,7 +92,7 @@ final readonly class MediaController
             $this->assets->addJavaScript('fitypo-media-progress', 'EXT:fitypo_media/Resources/Public/JavaScript/media.js', ['type' => 'module']);
         }
         if (!$setup && empty($context['references'])) {
-            foreach ($this->media->siteRoots() as $root) {
+            foreach ($this->media->siteRoots($request->getUri()) as $root) {
                 if ($root['id'] !== $pageId) {
                     $siteRoots[] = $root + ['url' => (string)$this->uri->buildUriFromRoute(self::ROUTE, ['id' => $root['id']])];
                 }
