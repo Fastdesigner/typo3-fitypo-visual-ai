@@ -54,13 +54,14 @@ final readonly class ApiClient
             || !is_array($data['domains'] ?? null) || !array_intersect($siteHosts, $data['domains'])) {
             return false;
         }
-        $target = Environment::getConfigPath() . '/system/fitypo-media-token';
+        $target = self::tokenFile();
         $temporary = tempnam(dirname($target), '.fitypo-');
         if ($temporary === false) {
             return false;
         }
+        $content = "<?php return '" . $token . "';\n";
         try {
-            return chmod($temporary, 0600) && file_put_contents($temporary, $token . PHP_EOL, LOCK_EX) === strlen($token) + 1
+            return chmod($temporary, 0600) && file_put_contents($temporary, $content, LOCK_EX) === strlen($content)
                 && rename($temporary, $target);
         } finally {
             if (is_file($temporary)) {
@@ -72,7 +73,7 @@ final readonly class ApiClient
     public function activate(string $domain, #[\SensitiveParameter] string $code): bool
     {
         $key = (string)($GLOBALS['TYPO3_CONF_VARS']['SYS']['encryptionKey'] ?? '');
-        if ($domain === '' || $key === '' || !is_writable(Environment::getConfigPath() . '/system')) {
+        if ($domain === '' || $key === '' || !is_writable(dirname(self::tokenFile()))) {
             return false;
         }
         try {
@@ -171,10 +172,19 @@ final readonly class ApiClient
         return [$response->getStatusCode(), json_decode((string)$response->getBody(), true, 64) ?? []];
     }
 
+    /**
+     * The credential lives beside TYPO3's own settings. In classic mode that folder is inside the
+     * document root, so the file is PHP that returns nothing to a web request; it is read as text.
+     */
+    private static function tokenFile(): string
+    {
+        return Environment::getConfigPath() . '/system/fitypo-media.php';
+    }
+
     private function token(): string
     {
-        $file = Environment::getConfigPath() . '/system/fitypo-media-token';
-        $token = is_readable($file) ? trim((string)file_get_contents($file)) : '';
-        return preg_match('/^[a-zA-Z0-9._~-]{20,256}$/D', $token) ? $token : '';
+        $file = self::tokenFile();
+        $content = is_readable($file) ? (string)file_get_contents($file) : '';
+        return preg_match("/^<\\?php return '([a-zA-Z0-9._~-]{20,256})';\n$/D", $content, $match) ? $match[1] : '';
     }
 }

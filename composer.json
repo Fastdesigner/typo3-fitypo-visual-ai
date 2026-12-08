@@ -1,9 +1,9 @@
 {
     "name": "fastdesign/fitypo-media",
-    "description": "fiTypo: image optimisation (fiTypo Media) and AI alt texts (fiTypo Visual AI) for TYPO3",
+    "description": "fiTypo - Image optimisation (fiTypo Media) and AI alt texts (fiTypo Visual AI) for TYPO3",
     "type": "typo3-cms-extension",
     "license": "GPL-2.0-or-later",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "require": {
         "php": "^8.2",
         "typo3/cms-backend": "^14.3",
@@ -16,7 +16,10 @@
     },
     "extra": {
         "typo3/cms": {
-            "extension-key": "fitypo_media"
+            "extension-key": "fitypo_media",
+            "Package": {
+                "providesPackages": {}
+            }
         }
     }
 }

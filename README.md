@@ -2,7 +2,7 @@
 
 TYPO3 14.3 extension for existing images in two products: **fiTypo Media** optimises image files, **fiTypo Visual AI** adds AI alt texts and categories on top. The API reports which product the site has booked; the module shows only what it includes. An upgrade from Media to Visual AI is a new order in the same shop; fiCRM then ends the Media agreement.
 
-Open **Content → fiTypo**. Before activation, TYPO3 opens the setup screen automatically. Choose **Freischaltcode bestellen** to open the Fastdesign shop in a new tab. Add **fiTypo Media** or **fiTypo Visual AI** to the cart and enter your billing address and TYPO3 domain at checkout. The order automatically triggers an email with a six-digit activation code. Enter it in the TYPO3 tab and select **Aktivieren** within 30 minutes. The module redeems it for the configured domain, saves the API credential privately under `config/system/fitypo-media-token` and opens the media view.
+Open **Content → fiTypo**. Before activation, TYPO3 opens the setup screen automatically. Choose **Freischaltcode bestellen** to open the Fastdesign shop in a new tab. Add **fiTypo Media** or **fiTypo Visual AI** to the cart and enter your billing address and TYPO3 domain at checkout. The order automatically triggers an email with a six-digit activation code. Enter it in the TYPO3 tab and select **Aktivieren** within 30 minutes. The module redeems it for the configured domain, saves the API credential beside TYPO3's own settings in `system/fitypo-media.php` of the configuration folder (`config/` with Composer, `typo3conf/` without) and opens the media view. The file is PHP, so a web request to it returns nothing even where the folder lies inside the document root.
 
 ## Automatic processing
 
@@ -20,9 +20,11 @@ The host must serve `/fitypo-media/mcp`, `/webhook/ai-run`, `/mcp.php` and `/api
 
 ## Install
 
-Install it like any other TYPO3 extension in a Composer project ([Packagist](https://packagist.org/packages/fastdesign/fitypo-media)). The package is public; activation and all paid functions are gated by the order and activation code, not by access to the code.
+Install it like any other TYPO3 extension. The package is public; activation and all paid functions are gated by the order and activation code, not by access to the code.
 
-Install and initialize it:
+**TYPO3 without Composer:** download `fitypo_media_<version>.zip` from the [latest release](https://github.com/Fastdesigner/typo3-fitypo-visual-ai/releases/latest), open **System → Extensions**, choose **Upload Extension**, select the file and upload it. TYPO3 installs and activates the extension and creates its tables. For an update, upload the newer file with **Overwrite** selected. TYPO3 14.3 cannot register an uploaded extension while `typo3conf/ext/` is still completely empty; on such a fresh installation, add the site package first.
+
+**TYPO3 with Composer** ([Packagist](https://packagist.org/packages/fastdesign/fitypo-media)); TYPO3 does not install extensions through the backend in this mode:
 
 ```sh
 composer require fastdesign/fitypo-media:^0.1
