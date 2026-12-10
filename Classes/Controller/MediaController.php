@@ -11,6 +11,8 @@ use Fastdesign\FitypoMedia\Media\ImageProgress;
 use Fastdesign\FitypoMedia\Media\PageMedia;
 use Fastdesign\FitypoMedia\Media\Statistics;
 use Fastdesign\FitypoMedia\Media\Tagging;
+use Fastdesign\FitypoMedia\Media\Reset;
+use Fastdesign\FitypoMedia\Media\Scope;
 use Fastdesign\FitypoMedia\Media\Work;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -19,7 +21,9 @@ use TYPO3\CMS\Backend\Template\ModuleTemplateFactory;
 use TYPO3\CMS\Core\FormProtection\FormProtectionFactory;
 use TYPO3\CMS\Core\Http\JsonResponse;
 use TYPO3\CMS\Core\Http\RedirectResponse;
+use TYPO3\CMS\Core\Information\Typo3Version;
 use TYPO3\CMS\Core\Page\AssetCollector;
+use TYPO3\CMS\Core\Page\PageRenderer;
 
 final readonly class MediaController
 {
@@ -34,9 +38,12 @@ final readonly class MediaController
         private Compression $compression,
         private ApiClient $api,
         private AssetCollector $assets,
+        private PageRenderer $pageRenderer,
         private Statistics $statistics,
         private Tagging $tagging,
         private Work $work,
+        private Scope $scope,
+        private Reset $reset,
     ) {}
 
     public function handle(ServerRequestInterface $request): ResponseInterface
@@ -48,20 +55,23 @@ final readonly class MediaController
         $query = $request->getQueryParams();
         $pageId = filter_var($query['id'] ?? 0, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: 0;
         $access = $this->api->access();
+        $this->api->rememberAccess($access);
         $status = $access['status'];
         $needsActivation = in_array($status, ['unconfigured', 'inactive', 'unauthorized'], true);
         $setup = $needsActivation || ($status !== 'active' && isset($query['setup']));
-        if (!$setup && $pageId === 0) {
+        if ($pageId === 0) {
             $site = $this->media->siteForSetup(0);
-            $pageId = $site ? $this->media->firstImagePage($site) : 0;
+            $pageId = $site ? ($setup ? $site->getRootPageId() : $this->media->firstImagePage($site)) : 0;
         }
-        $site = $setup ? $this->media->siteForSetup($pageId) : null;
-        $domain = strtolower($site ? PageMedia::siteUrl($site, $request->getUri())->getHost() : '');
+        $site = $this->media->siteForSetup($pageId);
+        $domain = $site ? PageMedia::activationHost($site, $request->getUri()) : '';
         $context = $setup ? null : $this->media->context($pageId, $request->getUri());
         $url = $this->uri->buildUriFromRoute(self::ROUTE, ['id' => $pageId]);
         $setupUrl = $this->uri->buildUriFromRoute(self::ROUTE, ['id' => $pageId, 'setup' => 1]);
         $protection = $this->protection->createFromRequest($request);
         $setupFailed = false;
+        $resetConfirmation = false;
+        $resetResult = null;
 
         if ($request->getMethod() === 'POST') {
             $body = (array)$request->getParsedBody();
@@ -70,7 +80,14 @@ final readonly class MediaController
                 || !$protection->validateToken($body['formToken'], self::ROUTE, 'write', (string)$pageId)) {
                 return new JsonResponse(['error' => 'invalid_form'], 403);
             }
-            if ($action === 'connect' && $setup) {
+            if ($action === 'reset-confirm') {
+                $resetConfirmation = true;
+            } elseif ($action === 'reset') {
+                $resetResult = $this->reset->run();
+                $setup = true;
+                $status = 'unconfigured';
+                $context = null;
+            } elseif ($action === 'connect' && $setup) {
                 $code = $body['activationCode'] ?? null;
                 $connected = is_string($code) && preg_match('/^[0-9]{6}$/D', $code)
                     && $this->api->activate($domain, $code);
@@ -89,14 +106,11 @@ final readonly class MediaController
         $siteRoots = [];
         if (!$setup) {
             $this->assets->addStyleSheet('fitypo-media-workspace', 'EXT:fitypo/Resources/Public/Css/media.css');
-            $this->assets->addJavaScript('fitypo-media-progress', 'EXT:fitypo/Resources/Public/JavaScript/media.js', ['type' => 'module']);
+            $this->pageRenderer->loadJavaScriptModule('@fastdesign/fitypo/media.js');
         }
-        if (!$setup && empty($context['references'])) {
-            foreach ($this->media->siteRoots($request->getUri()) as $root) {
-                if ($root['id'] !== $pageId) {
-                    $siteRoots[] = $root + ['url' => (string)$this->uri->buildUriFromRoute(self::ROUTE, ['id' => $root['id']])];
-                }
-            }
+        foreach ($this->media->siteRoots($request->getUri()) as $root) {
+            $siteRoots[] = $root + ['selected' => $root['id'] === $pageId,
+                'url' => (string)$this->uri->buildUriFromRoute(self::ROUTE, ['id' => $root['id']])];
         }
         $busy = false;
         $categories = [];
@@ -121,15 +135,20 @@ final readonly class MediaController
             'setup' => $setup,
             'setupUrl' => (string)$setupUrl,
             'setupFailed' => $setupFailed,
+            'domain' => $domain,
+            'testPages' => implode(', ', $this->scope->testPages()),
+            'testMode' => $this->scope->isTestMode(),
+            'resetConfirmation' => $resetConfirmation,
+            'resetResult' => $resetResult,
             'status' => $status,
             'vision' => $access['vision'],
-            'splashImages' => $site ? $this->media->splashImages($site, $pageId) : [],
+            'splashImages' => $setup && $site ? $this->media->splashImages($site, $pageId) : [],
             'siteRoots' => $siteRoots,
             'busy' => $busy,
             'categories' => $categories,
             'stats' => $setup ? null : $this->statistics->site(),
             // The company profile is a TYPO3 site setting and is edited in TYPO3's own settings editor.
-            'profileUrl' => $context ? (string)$this->uri->buildUriFromRoute('site_configuration.editSettings', [
+            'profileUrl' => $context ? (string)$this->uri->buildUriFromRoute((new Typo3Version())->getMajorVersion() >= 14 ? 'site_configuration.editSettings' : 'site_settings.edit', [
                 'site' => $context['siteIdentifier'], 'returnUrl' => (string)$url,
             ]) : '',
             'url' => (string)$url,

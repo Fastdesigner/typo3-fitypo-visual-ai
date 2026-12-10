@@ -20,7 +20,7 @@ final readonly class PublicImageUrl
     /** Per PHP request: access, all job mappings, resolved URLs and the discovery count. */
     private \stdClass $state;
 
-    public function __construct(private Compression $compression, private ApiClient $api)
+    public function __construct(private Compression $compression, private Scope $scope)
     {
         $this->state = new \stdClass();
     }
@@ -49,8 +49,7 @@ final readonly class PublicImageUrl
     private function url(ProcessedFile $file, int $pageId, GeneratePublicUrlForResourceEvent $event): ?string
     {
         $state = $this->state;
-        $state->active ??= $this->api->hasActiveAccess();
-        if (!$state->active || !Compression::supportsVariant($file)) {
+        if (!$this->scope->allowsPage($pageId) || !Compression::supportsVariant($file)) {
             return null;
         }
         $key = $file->getOriginalFile()->getUid() . ':' . $file->getUid();
@@ -64,7 +63,7 @@ final readonly class PublicImageUrl
         $retry = $job === null || ($job['state'] === 'failed' && (int)$job['changed_at'] <= time() - 86400);
         if (in_array($job['state'] ?? '', ['ready', 'no_savings'], true)) {
             // A processed file can be regenerated with other bytes; only the AVIF of the current bytes fits.
-            if (hash_equals($job['source_hash'], $file->getStorage()->hashFile($file, 'sha256'))) {
+            if (hash_equals($job['source_hash'], $this->compression->sourceHash($file))) {
                 if ($job['state'] === 'no_savings') {
                     return null;
                 }

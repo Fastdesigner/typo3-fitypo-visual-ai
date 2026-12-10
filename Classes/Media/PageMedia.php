@@ -21,6 +21,7 @@ final readonly class PageMedia
         private ConnectionPool $database,
         private ResourceFactory $files,
         private SiteFinder $sites,
+        private Scope $scope,
     ) {}
 
     public function siteForSetup(int $pageId): ?Site
@@ -33,7 +34,7 @@ final readonly class PageMedia
             }
         }
         $sites = $this->sites->getAllSites();
-        return count($sites) === 1 ? reset($sites) : null;
+        return $sites === [] ? null : reset($sites);
     }
 
     /**
@@ -47,11 +48,17 @@ final readonly class PageMedia
             : $base->withScheme($request->getScheme())->withHost($request->getHost())->withPort($request->getPort());
     }
 
+    /** Redeem for the configured domain, even when the backend runs on a preview base variant. */
+    public static function activationHost(Site $site, UriInterface $request): string
+    {
+        return strtolower((string)(parse_url((string)($site->getConfiguration()['base'] ?? ''), PHP_URL_HOST) ?: $request->getHost()));
+    }
+
     public function siteRoots(UriInterface $request): array
     {
         return array_values(array_map(static fn (Site $site): array => [
             'id' => $site->getRootPageId(),
-            'host' => self::siteUrl($site, $request)->getHost(),
+            'host' => self::activationHost($site, $request),
         ], $this->sites->getAllSites()));
     }
 
@@ -121,12 +128,13 @@ final readonly class PageMedia
             ->from('sys_file_reference', 'r')
             ->innerJoin('r', 'tt_content', 'c', $query->expr()->eq('r.uid_foreign', $query->quoteIdentifier('c.uid')))
             ->where($query->expr()->eq('r.tablenames', $query->createNamedParameter('tt_content')))
+            ->andWhere($this->scope->pageCondition('c.pid'))
             ->orderBy('c.pid')->executeQuery()->fetchFirstColumn());
     }
 
     public function context(int $pageId, UriInterface $request): ?array
     {
-        if ($pageId < 1) {
+        if ($pageId < 1 || !$this->scope->allowsPage($pageId)) {
             return null;
         }
         $pageQuery = $this->database->getQueryBuilderForTable('pages');

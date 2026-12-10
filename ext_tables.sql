@@ -30,7 +30,7 @@ CREATE TABLE tx_fitypo_compress (
     state varchar(20) DEFAULT 'queued' NOT NULL,
     changed_at int unsigned DEFAULT 0 NOT NULL,
     PRIMARY KEY (uid),
-    UNIQUE KEY compression_source (owner_uid, page_uid, source_uid, source_hash),
+    UNIQUE KEY compression_source (owner_uid, page_uid, source_uid, processed_uid, source_hash),
     KEY compression_variant (source_uid, processed_uid),
     KEY compression_queue (state, uid)
 );

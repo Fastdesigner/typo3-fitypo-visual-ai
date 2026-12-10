@@ -27,7 +27,7 @@ TEXT;
     /** Attempts per reference before an image counts as not describable. */
     public const ATTEMPTS = 3;
 
-    public function __construct(private ConnectionPool $database, private ResourceFactory $files, private ApiClient $api, private Tagging $tagging) {}
+    public function __construct(private ConnectionPool $database, private ResourceFactory $files, private ApiClient $api, private Tagging $tagging, private Scope $scope) {}
 
     /**
      * Queues every supported reference of the page that has no job yet, may retry, or whose
@@ -36,6 +36,9 @@ TEXT;
      */
     public function ensure(array $page): int
     {
+        if (!$this->scope->allowsPage((int)$page['id'])) {
+            return 0;
+        }
         $jobs = $this->forReferences(array_column($page['references'], 'id'));
         $queued = 0;
         foreach ($page['references'] as $reference) {
@@ -118,11 +121,13 @@ TEXT;
     {
         $db = $this->db();
         $db->executeStatement(
-            'UPDATE ' . self::TABLE . ' SET state = ?, context_json = NULL WHERE state = ? AND changed_at < ?',
+            'UPDATE ' . self::TABLE . ' SET state = ?, context_json = NULL WHERE state = ? AND changed_at < ? AND ' . $this->jobScope(),
             ['failed', 'running', time() - 1800],
         );
         for ($started = 0; $started < $limit; $started++) {
-            $job = $db->select(['*'], self::TABLE, ['state' => 'queued'], orderBy: ['uid' => 'ASC'], limit: 1)->fetchAssociative();
+            $job = $db->executeQuery('SELECT * FROM ' . self::TABLE . ' WHERE state = ? AND '
+                . $this->jobScope()
+                . ' ORDER BY uid LIMIT 1', ['queued'])->fetchAssociative();
             if (!$job) {
                 return;
             }
@@ -154,7 +159,8 @@ TEXT;
 
     public function isRunning(string $key): bool
     {
-        return (bool)$this->db()->select(['uid'], self::TABLE, ['request_key' => $key, 'state' => 'running'])->fetchOne();
+        return (bool)$this->db()->executeQuery('SELECT uid FROM ' . self::TABLE . ' WHERE request_key = ? AND state = ? AND '
+            . $this->jobScope(), [$key, 'running'])->fetchOne();
     }
 
     public function accept(string $key, string $text, array $tags): bool
@@ -172,7 +178,7 @@ TEXT;
         $db = $this->db();
         return $db->transactional(function () use ($db, $key, $text, $tags): bool {
             $job = $db->executeQuery(
-                'SELECT uid, state, result_text FROM ' . self::TABLE . ' WHERE request_key = ? FOR UPDATE',
+                'SELECT uid, state, result_text FROM ' . self::TABLE . ' WHERE request_key = ? AND ' . $this->jobScope() . ' FOR UPDATE',
                 [$key],
             )->fetchAssociative();
             if (!$job) {
@@ -208,9 +214,10 @@ TEXT;
         $db = $this->db();
         $latest = '(SELECT uid FROM (SELECT MAX(uid) AS uid FROM ' . self::TABLE . ' GROUP BY reference_uid) latest)';
         // Only the newest job of a reference may write; older proposals are superseded.
-        $db->executeStatement('UPDATE ' . self::TABLE . ' SET state = ? WHERE state = ? AND uid NOT IN ' . $latest, ['skipped', 'ready']);
+        $db->executeStatement('UPDATE ' . self::TABLE . ' SET state = ? WHERE state = ? AND ' . $this->jobScope() . ' AND uid NOT IN ' . $latest, ['skipped', 'ready']);
         $jobs = $db->executeQuery(
-            'SELECT uid, reference_uid, source_alt, result_text FROM ' . self::TABLE . ' WHERE state = ?', ['ready'],
+            'SELECT uid, reference_uid, source_alt, result_text FROM ' . self::TABLE . ' WHERE state = ? AND '
+            . $this->jobScope(), ['ready'],
         )->fetchAllAssociative();
         foreach ($jobs as $job) {
             try {
@@ -238,7 +245,7 @@ TEXT;
             ->select(['uid_local'], 'sys_file_reference', ['uid' => $reference])->fetchOne();
         $lists = $this->db()->executeQuery(
             'SELECT j.result_tags FROM ' . self::TABLE . ' j JOIN sys_file_reference r ON r.uid = j.reference_uid AND r.deleted = 0'
-            . ' WHERE r.uid_local = ? AND j.state = ? AND j.uid IN (SELECT MAX(uid) FROM ' . self::TABLE . ' GROUP BY reference_uid)',
+            . ' WHERE ' . $this->scope->referenceCondition('j.reference_uid') . ' AND r.uid_local = ? AND j.state = ? AND j.uid IN (SELECT MAX(uid) FROM ' . self::TABLE . ' GROUP BY reference_uid)',
             [$file, 'applied'],
         )->fetchFirstColumn();
         $tags = [];
@@ -250,6 +257,11 @@ TEXT;
         if ($file > 0 && $tags !== []) {
             $this->tagging->assign($file, array_values($tags));
         }
+    }
+
+    private function jobScope(): string
+    {
+        return $this->scope->pageCondition('page_uid') . ' AND ' . $this->scope->referenceCondition('reference_uid');
     }
 
     private function db(): Connection

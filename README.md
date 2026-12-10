@@ -1,8 +1,8 @@
 # fiTypo
 
-TYPO3 14.3 extension for existing images in two products: **fiTypo Media** optimises image files, **fiTypo Visual AI** adds AI alt texts and categories on top. The API reports which product the site has booked; the module shows only what it includes. An upgrade from Media to Visual AI is a new order in the same shop; fiCRM then ends the Media agreement.
+TYPO3 13.4 / 14.3 extension for existing images in two products: **fiTypo Media** optimises image files, **fiTypo Visual AI** adds AI alt texts and categories on top. The API reports which product the site has booked; the module shows only what it includes. An upgrade from Media to Visual AI is a new order in the same shop; fiCRM then ends the Media agreement.
 
-Open **Content → fiTypo**. Before activation, TYPO3 opens the setup screen automatically. Choose **Freischaltcode bestellen** to open the Fastdesign shop in a new tab. Add **fiTypo Media** or **fiTypo Visual AI** to the cart and enter your billing address and TYPO3 domain at checkout. The order automatically triggers an email with a six-digit activation code. Enter it in the TYPO3 tab and select **Aktivieren** within 30 minutes. The module redeems it for the configured domain, saves the API credential beside TYPO3's own settings in `system/fitypo-media.php` of the configuration folder (`config/` with Composer, `typo3conf/` without) and opens the media view. The file is PHP, so a web request to it returns nothing even where the folder lies inside the document root.
+Open **Content → fiTypo** (**Web → fiTypo** in TYPO3 13). Before activation, TYPO3 opens the setup screen automatically. Choose **Freischaltcode bestellen** to open the Fastdesign shop in a new tab. Add **fiTypo Media** or **fiTypo Visual AI** to the cart and enter your billing address and TYPO3 domain at checkout. The order automatically triggers an email with a six-digit activation code. Enter it in the TYPO3 tab and select **Aktivieren** within 30 minutes. One activation covers the whole TYPO3 installation, including all its sites and languages. If several sites are configured, select the domain used for the order with the site picker on the setup screen; a site is already selected when the module first opens. Activation uses its configured base domain, including when a preview base variant is active. The module redeems the code for that domain, saves the API credential beside TYPO3's own settings in `system/fitypo-media.php` of the configuration folder (`config/` with Composer, `typo3conf/` without) and opens the media view. The file is PHP, so a web request to it returns nothing even where the folder lies inside the document root.
 
 ## Automatic processing
 
@@ -18,6 +18,26 @@ The optional **fiTypo** TYPO3 site set (`fastdesign/fitypo-media`) exposes the c
 
 The host must serve `/fitypo-media/mcp`, `/webhook/ai-run`, `/mcp.php` and `/api/compress` through TYPO3. The first is protected by a per-job bearer and supplies only the media skill and a reply tool. The second acknowledges signed API completion reports; the last two serve the fiCompress runner.
 
+## Test pages
+
+For a reversible test, open **Admin Tools → Settings → Configure extensions → fitypo** and enter a comma-separated list in **Testbetrieb – Seiten-IDs** before activating. Only those exact pages and all their translations are processed; child pages are not included automatically. Selecting a translated page also includes its original and the other translations. An empty list means the whole activated installation, across every site.
+
+The same scope applies to AVIF delivery, rendered-variant discovery, compression, Visual AI writes and tags, the work runner, image demand and the module statistics. Existing waiting jobs outside the selected pages wait until they are included again. The module shows **Testbetrieb** and the selected IDs. Changing the list does not undo earlier results; use **Zurücksetzen** to remove them.
+
+## Reset
+
+An administrator can choose **Zurücksetzen** in the module and confirm once. The command line uses the same reset:
+
+```sh
+vendor/bin/typo3 fitypo:reset
+# Unattended execution:
+vendor/bin/typo3 fitypo:reset --force
+```
+
+Reset always covers the entire installation, including every site and language, even in test mode. It first stops local processing and delivery. Each alt text still equal to fiTypo's last applied text is restored from the earliest job's `source_alt`; text an editor changed afterwards stays. It removes the categories below „fiTypo Bildthemen“ and that root, preserving categories outside that tree and their assignments. It deletes generated AVIF files through FAL, removes the empty `user_upload/fitypo-optimized` folder, flushes all affected page caches and clears fiTypo's tables and registry entries. Originals stay untouched.
+
+The result reports restored alt texts, editor changes kept, categories and files removed, and pages flushed. A partial failure keeps the journal for a safe retry. Reset can be run again. It also removes `system/fitypo-media.php` from TYPO3's configuration folder; **a new activation code is needed to restart**. The extension can then be removed normally.
+
 ## Install
 
 Install it like any other TYPO3 extension. The package is public; activation and all paid functions are gated by the order and activation code, not by access to the code.
@@ -29,8 +49,8 @@ Without access to the TYPO3 Extension Repository, download `fitypo_<version>.zip
 **TYPO3 with Composer** ([Packagist](https://packagist.org/packages/fastdesign/fitypo-media)); TYPO3 does not install extensions through the backend in this mode:
 
 ```sh
-composer require fastdesign/fitypo-media:^0.3
+composer require fastdesign/fitypo-media:^0.4
 vendor/bin/typo3 extension:setup -e fitypo
 ```
 
-Only TYPO3 administrators in the live workspace can open the test module. The person ordering or activating the token does not have to enter any background processing settings.
+Only TYPO3 administrators in the live workspace can open the module. The person ordering or activating the token does not have to enter any background processing settings.

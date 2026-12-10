@@ -1,14 +1,14 @@
 {
     "name": "fastdesign/fitypo-media",
-    "description": "fiTypo - Faster pages and better alt texts for the images on your TYPO3 site, handled automatically in the background. fiTypo Media turns the images your pages show into much smaller AVIF files and delivers them to your visitors; originals and their references stay untouched. fiTypo Visual AI includes Media and adds AI alt texts and image categories: each alt text fits the page and the spot where the image is used, for screen readers and search engines. If an editor changes a text, the editor's version stays. The backend module Content > fiTypo shows which images are done, file sizes before and after, and the savings over time. No cron job or server setup needed. Install for free; activation per TYPO3 domain after ordering at fastdesign.de (fiTypo Media 5 EUR, fiTypo Visual AI 30 EUR per domain and month, plus VAT). The activation code arrives by email. Images are processed by the Fastdesign service.",
+    "description": "fiTypo - Faster pages and better alt texts for the images on your TYPO3 site, handled automatically in the background. fiTypo Media turns the images your pages show into much smaller AVIF files and delivers them to your visitors; originals and their references stay untouched. fiTypo Visual AI includes Media and adds AI alt texts and image categories: each alt text fits the page and the spot where the image is used, for screen readers and search engines. If an editor changes a text, the editor's version stays. The backend module Content > fiTypo shows which images are done, file sizes before and after, and the savings over time. No cron job or server setup needed. Install for free; one activation covers the whole TYPO3 installation including all its sites, after ordering at fastdesign.de (fiTypo Media 5 EUR, fiTypo Visual AI 30 EUR per domain and month, plus VAT). The activation code arrives by email. Images are processed by the Fastdesign service.",
     "type": "typo3-cms-extension",
     "license": "GPL-2.0-or-later",
-    "version": "0.3.0",
+    "version": "0.4.0",
     "require": {
         "php": "^8.2",
-        "typo3/cms-core": "^14.3",
-        "typo3/cms-backend": "^14.3",
-        "typo3/cms-fluid": "^14.3"
+        "typo3/cms-core": "^13.4 || ^14.3",
+        "typo3/cms-backend": "^13.4 || ^14.3",
+        "typo3/cms-fluid": "^13.4 || ^14.3"
     },
     "autoload": {
         "psr-4": {
@@ -22,5 +22,8 @@
                 "providesPackages": {}
             }
         }
+    },
+    "suggest": {
+        "typo3/cms-dashboard": "^13.4 || ^14.3 (charts in the backend module)"
     }
 }

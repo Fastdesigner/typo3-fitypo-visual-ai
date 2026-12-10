@@ -17,17 +17,30 @@ final class Records
     /** @return array<string, int>|null uids of created records by their NEW placeholder, or null when TYPO3 refused the write */
     public static function write(array $data): ?array
     {
+        return self::process($data, []);
+    }
+
+    public static function delete(string $table, array $ids): bool
+    {
+        return self::process([], [$table => array_fill_keys($ids, ['delete' => 1])]) !== null;
+    }
+
+    private static function process(array $data, array $commands): ?array
+    {
         $editor = $GLOBALS['BE_USER'] ?? null;
         // DataHandler and its cache handling read the acting user from the global.
-        $GLOBALS['BE_USER'] = $editor ?? self::fitypo();
+        $GLOBALS['BE_USER'] = !empty($editor->user['uid']) ? $editor : self::fitypo();
         try {
             $writer = GeneralUtility::makeInstance(DataHandler::class);
-            $writer->start($data, []);
+            $writer->start($data, $commands);
             $writer->process_datamap();
+            $writer->process_cmdmap();
             return $writer->errorLog === [] ? array_map('intval', $writer->substNEWwithIDs) : null;
         } finally {
             if ($editor === null) {
                 unset($GLOBALS['BE_USER']);
+            } else {
+                $GLOBALS['BE_USER'] = $editor;
             }
         }
     }
