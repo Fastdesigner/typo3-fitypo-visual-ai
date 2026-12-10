@@ -20,9 +20,9 @@ The host must serve `/fitypo-media/mcp`, `/webhook/ai-run`, `/mcp.php` and `/api
 
 ## Test pages
 
-For a reversible test, open **Admin Tools → Settings → Configure extensions → fitypo** and enter a comma-separated list in **Testbetrieb – Seiten-IDs** before activating. Only those exact pages and all their translations are processed; child pages are not included automatically. Selecting a translated page also includes its original and the other translations. An empty list means the whole activated installation, across every site.
+For a reversible test, open **Content → fiTypo** (**Web → fiTypo** in TYPO3 13), select a page in the page tree and choose **Als Testseite hinzufügen**. This also works on the setup screen before entering an activation code. Only those exact pages and all their translations are processed; child pages are not included automatically. Selecting a translated page also includes its original and the other translations. Choose **Aus Testseiten entfernen** to remove the selected page. Removing the last test page or choosing **Testbetrieb beenden** requires one confirmation: an empty selection means the whole activated installation, across every site.
 
-The same scope applies to AVIF delivery, rendered-variant discovery, compression, Visual AI writes and tags, the work runner, image demand and the module statistics. Existing waiting jobs outside the selected pages wait until they are included again. The module shows **Testbetrieb** and the selected IDs. Changing the list does not undo earlier results; use **Zurücksetzen** to remove them.
+The same scope applies to AVIF delivery, rendered-variant discovery, compression, Visual AI writes and tags, the work runner, image demand and the module statistics. Existing waiting jobs outside the selected pages wait until they are included again. The module shows **Testbetrieb** and a compact list of page titles linking to the selected pages. Scope owns the selection in TYPO3’s database Registry (`fitypo_scope` / `test_pages`); deployment-generated extension configuration cannot overwrite it. Changing the list does not undo earlier results; use **Zurücksetzen** to remove them.
 
 ## Reset
 
@@ -34,7 +34,7 @@ vendor/bin/typo3 fitypo:reset
 vendor/bin/typo3 fitypo:reset --force
 ```
 
-Reset always covers the entire installation, including every site and language, even in test mode. It first stops local processing and delivery. Each alt text still equal to fiTypo's last applied text is restored from the earliest job's `source_alt`; text an editor changed afterwards stays. It removes the categories below „fiTypo Bildthemen“ and that root, preserving categories outside that tree and their assignments. It deletes generated AVIF files through FAL, removes the empty `user_upload/fitypo-optimized` folder, flushes all affected page caches and clears fiTypo's tables and registry entries. Originals stay untouched.
+Reset always covers the entire installation, including every site and language, even in test mode. It first stops local processing and delivery. Each alt text still equal to fiTypo's last applied text is restored from the earliest job's `source_alt`; text an editor changed afterwards stays. It removes the categories below „fiTypo Bildthemen“ and that root, preserving categories outside that tree and their assignments. It deletes generated AVIF files through FAL, removes the empty `user_upload/fitypo-optimized` folder, flushes all affected page caches and clears fiTypo's tables and operational registry entries. The test-page selection stays in its separate Registry namespace, so reactivation keeps the same boundary. Originals stay untouched.
 
 The result reports restored alt texts, editor changes kept, categories and files removed, and pages flushed. A partial failure keeps the journal for a safe retry. Reset can be run again. It also removes `system/fitypo-media.php` from TYPO3's configuration folder; **a new activation code is needed to restart**. The extension can then be removed normally.
 
