@@ -1,0 +1,35 @@
+<html xmlns:f="http://typo3.org/ns/TYPO3/CMS/Fluid/ViewHelpers" data-namespace-typo3-fluid="true">
+<f:layout name="Module" />
+
+<f:section name="Content">
+    <f:if condition="{testMode}"><p class="alert alert-warning" role="status"><strong>Testbetrieb</strong> · Seiten: {testPages} (einschließlich aller Übersetzungen)</p></f:if>
+    <f:if condition="{siteRoots -> f:count()} > 1">
+        <nav aria-label="Site auswählen" class="mb-3">
+            <f:for each="{siteRoots}" as="root"><a class="btn btn-default" href="{root.url}" aria-current="{f:if(condition: root.selected, then: 'page', else: 'false')}">{root.host}</a> </f:for>
+        </nav>
+    </f:if>
+    <f:if condition="{resetResult}">
+        <div class="alert alert-info" role="status">
+            Alt-Texte wiederhergestellt: {resetResult.restored}; redaktionell geändert und behalten: {resetResult.skipped};
+            Kategorien entfernt: {resetResult.categories_removed}; Dateien entfernt: {resetResult.files_removed}; Seiten-Caches geleert: {resetResult.pages_flushed}.
+            <f:if condition="{resetResult.activation_removed}"><p>Lokale Aktivierungsdatei system/fitypo-media.php entfernt. Für einen Neustart ist ein neuer Freischaltcode erforderlich.</p></f:if>
+            <f:for each="{resetResult.errors}" as="error"><p role="alert">{error} Bitte Zurücksetzen erneut ausführen.</p></f:for>
+        </div>
+    </f:if>
+    <form action="{url}" method="post" class="mb-3">
+        <input type="hidden" name="formToken" value="{formToken}">
+        <f:if condition="{resetConfirmation}">
+            <f:then>
+                <p>Alle fiTypo-Ergebnisse in dieser Installation und die lokale Aktivierung entfernen? Redaktionell geänderte Alt-Texte bleiben erhalten. Zum Neustart wird ein neuer Freischaltcode benötigt.</p>
+                <button class="btn btn-danger" name="action" value="reset" type="submit">Jetzt vollständig zurücksetzen</button>
+                <a class="btn btn-default" href="{url}">Abbrechen</a>
+            </f:then>
+            <f:else><button class="btn btn-default" name="action" value="reset-confirm" type="submit">Zurücksetzen</button></f:else>
+        </f:if>
+    </form>
+    <f:if condition="{setup}">
+        <f:then><f:render partial="Setup/Splash" arguments="{_all}" /></f:then>
+        <f:else><f:render partial="Workspace/Overview" arguments="{_all}" /></f:else>
+    </f:if>
+</f:section>
+</html>

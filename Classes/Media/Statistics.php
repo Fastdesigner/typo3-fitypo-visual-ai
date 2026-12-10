@@ -19,23 +19,24 @@ final readonly class Statistics
         . " WHERE r.tablenames = 'tt_content' AND r.deleted = 0 AND r.hidden = 0 AND c.deleted = 0 AND c.hidden = 0"
         . " AND f.mime_type LIKE 'image/%'";
 
-    public function __construct(private ConnectionPool $database) {}
+    public function __construct(private ConnectionPool $database, private Scope $scope, private Compression $compression) {}
 
     public function site(): array
     {
         $db = $this->database->getConnectionForTable('sys_file_reference');
-        $total = (int)$db->executeQuery('SELECT COUNT(*) FROM (' . self::VISIBLE . ') v')->fetchOne();
+        $visible = self::VISIBLE . ' AND ' . $this->scope->pageCondition('c.pid');
+        $total = (int)$db->executeQuery('SELECT COUNT(*) FROM (' . $visible . ') v')->fetchOne();
         // Same rule as ImageProgress: a renewed AI text keeps the image described meanwhile.
         $isDescribed = "v.alternative <> '' AND (COALESCE(a.state, '') IN ('applied', 'skipped')"
             . " OR EXISTS (SELECT 1 FROM tx_fitypo_analysis e WHERE e.reference_uid = v.uid AND e.state = 'applied'))";
         $described = (int)$db->executeQuery(
-            'SELECT COUNT(*) FROM (' . self::VISIBLE . ') v JOIN tx_fitypo_analysis a'
+            'SELECT COUNT(*) FROM (' . $visible . ') v JOIN tx_fitypo_analysis a'
             . ' ON a.uid = (SELECT MAX(uid) FROM tx_fitypo_analysis WHERE reference_uid = v.uid)'
             . ' WHERE ' . $isDescribed,
         )->fetchOne();
         // Same rules as Analysis::supports() and Analysis::ATTEMPTS.
         $unavailable = (int)$db->executeQuery(
-            'SELECT COUNT(*) FROM (' . self::VISIBLE . ') v LEFT JOIN tx_fitypo_analysis a'
+            'SELECT COUNT(*) FROM (' . $visible . ') v LEFT JOIN tx_fitypo_analysis a'
             . ' ON a.uid = (SELECT MAX(uid) FROM tx_fitypo_analysis WHERE reference_uid = v.uid)'
             . " WHERE (v.mime_type NOT IN ('image/jpeg', 'image/png', 'image/webp') OR v.size > 5000000"
             . " OR (a.state = 'failed' AND (SELECT COUNT(*) FROM tx_fitypo_analysis f WHERE f.reference_uid = v.uid AND f.state = 'failed') >= ?))"
@@ -44,13 +45,13 @@ final readonly class Statistics
         )->fetchOne();
         // First time the AI text was written to each visible reference.
         $descriptions = $db->executeQuery(
-            'SELECT MIN(a.changed_at) FROM tx_fitypo_analysis a JOIN (' . self::VISIBLE . ') v ON v.uid = a.reference_uid'
+            'SELECT MIN(a.changed_at) FROM tx_fitypo_analysis a JOIN (' . $visible . ') v ON v.uid = a.reference_uid'
             . " WHERE a.state = 'applied' GROUP BY a.reference_uid",
         )->fetchFirstColumn();
         // Each current variant visitors load contributes its own completed saving.
         $files = $db->executeQuery(
             'SELECT j.changed_at, j.source_size, j.output_size FROM tx_fitypo_compress j'
-            . ' WHERE j.uid IN (' . Compression::CURRENT_JOBS . ') AND j.source_uid IN (SELECT uid_local FROM (' . self::VISIBLE . ') v)'
+            . ' WHERE j.uid IN (' . $this->compression->currentJobs() . ') AND j.source_uid IN (SELECT uid_local FROM (' . $visible . ') v)'
             . " AND j.state = 'ready' AND j.output_size < j.source_size",
         )->fetchAllAssociative();
 

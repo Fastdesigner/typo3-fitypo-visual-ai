@@ -17,6 +17,10 @@ final readonly class ApiClient
 
     public function rememberAccess(array $access): void
     {
+        if ($access['status'] === 'unconfigured') {
+            $this->registry->remove('fitypo', 'access');
+            return;
+        }
         $this->registry->set('fitypo', 'access', ['status' => $access['status'], 'checked_at' => time()]);
     }
 
@@ -24,7 +28,8 @@ final readonly class ApiClient
     public function hasActiveAccess(): bool
     {
         $access = $this->registry->get('fitypo', 'access', []);
-        return ($access['status'] ?? '') === 'active' && ($access['checked_at'] ?? 0) >= time() - 7 * 86400;
+        return !$this->registry->get('fitypo', 'stopped', false) && is_file(self::tokenFile())
+            && ($access['status'] ?? '') === 'active' && ($access['checked_at'] ?? 0) >= time() - 7 * 86400;
     }
 
     /**
@@ -35,7 +40,7 @@ final readonly class ApiClient
      */
     public function access(): array
     {
-        if ($this->token() === '') {
+        if ($this->registry->get('fitypo', 'stopped', false) || $this->token() === '') {
             return ['status' => 'unconfigured', 'vision' => false];
         }
         try {
@@ -74,12 +79,26 @@ final readonly class ApiClient
         }
         $content = "<?php return '" . $token . "';\n";
         try {
-            return chmod($temporary, 0600) && file_put_contents($temporary, $content, LOCK_EX) === strlen($content)
+            $connected = chmod($temporary, 0600) && file_put_contents($temporary, $content, LOCK_EX) === strlen($content)
                 && rename($temporary, $target);
+            if ($connected) {
+                $this->registry->remove('fitypo', 'stopped');
+            }
+            return $connected;
         } finally {
             if (is_file($temporary)) {
                 unlink($temporary);
             }
+        }
+    }
+
+    public function disconnect(): void
+    {
+        $this->registry->set('fitypo', 'stopped', true);
+        $this->registry->remove('fitypo', 'access');
+        $file = self::tokenFile();
+        if (is_file($file) && !unlink($file)) {
+            throw new RuntimeException('Die lokale Aktivierungsdatei konnte nicht entfernt werden.');
         }
     }
 

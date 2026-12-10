@@ -75,6 +75,39 @@ final readonly class Tagging
         }
     }
 
+    /** Remove our category tree and its relations, preserving every category outside it. */
+    public function reset(): int
+    {
+        $db = $this->database->getConnectionForTable('sys_category');
+        $ids = array_map('intval', $db->select(['uid'], 'sys_category', ['title' => self::PARENT, 'parent' => 0, 'pid' => 0])->fetchFirstColumn());
+        $level = $ids;
+        while ($level !== []) {
+            $level = array_values(array_diff(array_map('intval', $db->executeQuery(
+                'SELECT uid FROM sys_category WHERE parent IN (?)', [$level], [ArrayParameterType::INTEGER],
+            )->fetchFirstColumn()), $ids));
+            $ids = [...$ids, ...$level];
+        }
+        if ($ids === []) {
+            return 0;
+        }
+        // Metadata counters and TYPO3's reference index are maintained by DataHandler.
+        $relations = $db->executeQuery("SELECT DISTINCT uid_foreign FROM sys_category_record_mm WHERE tablenames = 'sys_file_metadata'"
+            . " AND fieldname = 'categories' AND uid_local IN (?)", [$ids], [ArrayParameterType::INTEGER])->fetchFirstColumn();
+        foreach ($relations as $metadata) {
+            $keep = $db->executeQuery("SELECT uid_local FROM sys_category_record_mm WHERE tablenames = 'sys_file_metadata'"
+                . " AND fieldname = 'categories' AND uid_foreign = ? AND uid_local NOT IN (?) ORDER BY sorting_foreign",
+                [(int)$metadata, $ids], [\Doctrine\DBAL\ParameterType::INTEGER, ArrayParameterType::INTEGER])->fetchFirstColumn();
+            if (Records::write(['sys_file_metadata' => [(int)$metadata => ['categories' => implode(',', $keep)]]]) === null) {
+                throw new \RuntimeException('fiTypo-Kategorien konnten nicht entfernt werden.');
+            }
+        }
+        if (Records::delete('sys_category', array_reverse($ids)) === false) {
+            throw new \RuntimeException('fiTypo-Kategorien konnten nicht gelöscht werden.');
+        }
+        $db->executeStatement('DELETE FROM sys_category_record_mm WHERE uid_local IN (?)', [$ids], [ArrayParameterType::INTEGER]);
+        return $db->executeStatement('DELETE FROM sys_category WHERE uid IN (?)', [$ids], [ArrayParameterType::INTEGER]);
+    }
+
     private function parent(): int
     {
         $uid = (int)$this->database->getConnectionForTable('sys_category')

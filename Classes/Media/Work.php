@@ -28,12 +28,12 @@ final readonly class Work
     /** Queues new images of the booked product and reports the backlog; $request resolves relative site bases. */
     public function step(UriInterface $request): void
     {
-        $this->analysis->applyReady();
         $access = $this->api->access();
         $this->api->rememberAccess($access);
         if ($access['status'] !== 'active') {
             return;
         }
+        $this->analysis->applyReady();
         $queued = 0;
         foreach ($this->media->imagePages() as $pageId) {
             $page = $this->media->context($pageId, $request);
@@ -53,7 +53,9 @@ final readonly class Work
     /** After a finished AI text: write it and start the next queued one. */
     public function continueAnalysis(): void
     {
-        $this->analysis->applyReady();
-        $this->analysis->work(1);
+        if ($this->api->hasActiveAccess()) {
+            $this->analysis->applyReady();
+            $this->analysis->work(1);
+        }
     }
 }

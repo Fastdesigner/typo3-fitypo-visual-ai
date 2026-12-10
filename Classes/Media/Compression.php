@@ -18,14 +18,11 @@ use TYPO3\CMS\Core\Resource\File;
 use TYPO3\CMS\Core\Resource\ProcessedFile;
 use TYPO3\CMS\Core\Resource\ProcessedFileRepository;
 use TYPO3\CMS\Core\Resource\StorageRepository;
+use TYPO3\CMS\Core\Resource\ResourceFactory;
 
 final readonly class Compression
 {
     private const TABLE = 'tx_fitypo_compress';
-    /** Visitors load TYPO3's processed variants, so only their current jobs count and deliver. */
-    public const CURRENT_JOBS = 'SELECT MAX(j.uid) FROM tx_fitypo_compress j WHERE j.processed_uid > 0'
-        . ' AND EXISTS (SELECT 1 FROM sys_file_processedfile p WHERE p.uid = j.processed_uid AND p.original = j.source_uid)'
-        . ' GROUP BY j.source_uid, j.processed_uid';
     /** A page whose images have no variant yet is re-rendered at most this often, so its variants are found. */
     private const DISCOVERY_INTERVAL = 7 * 86400;
     public const MAX_BYTES = 10_000_000;
@@ -36,6 +33,8 @@ final readonly class Compression
         private ProcessedFileRepository $processed,
         private CacheManager $cache,
         private Registry $registry,
+        private Scope $scope,
+        private ResourceFactory $files,
     ) {}
 
     /**
@@ -44,6 +43,9 @@ final readonly class Compression
      */
     public function ensure(array $page): int
     {
+        if (!$this->scope->allowsPage((int)$page['id'])) {
+            return 0;
+        }
         $files = [];
         foreach ($page['references'] as $reference) {
             if ($reference['canCompress']) {
@@ -54,7 +56,7 @@ final readonly class Compression
             return 0;
         }
         $known = $this->db()->executeQuery(
-            'SELECT DISTINCT source_uid FROM ' . self::TABLE . ' WHERE processed_uid > 0 AND source_uid IN (?)',
+            'SELECT DISTINCT source_uid FROM ' . self::TABLE . ' WHERE processed_uid > 0 AND source_uid IN (?) AND ' . $this->scope->pageCondition('page_uid'),
             [array_keys($files)], [ArrayParameterType::INTEGER],
         )->fetchFirstColumn();
         $refreshed = $this->registry->get('fitypo', 'discovery', []);
@@ -65,6 +67,14 @@ final readonly class Compression
         $this->registry->set('fitypo', 'discovery', array_filter($refreshed, static fn (int $time): bool => $time > time() - self::DISCOVERY_INTERVAL));
         $this->cache->flushCachesInGroupByTags('pages', ['pageId_' . $page['id']]);
         return 1;
+    }
+
+    /** Newest mapping of a variant inside the current page scope. */
+    public function currentJobs(): string
+    {
+        return 'SELECT MAX(j.uid) FROM ' . self::TABLE . ' j WHERE j.processed_uid > 0'
+            . ' AND EXISTS (SELECT 1 FROM sys_file_processedfile p WHERE p.uid = j.processed_uid AND p.original = j.source_uid)'
+            . ' AND ' . $this->scope->pageCondition('j.page_uid') . ' GROUP BY j.source_uid, j.processed_uid';
     }
 
     /** Current variant jobs, aggregated for each original. */
@@ -79,7 +89,7 @@ final readonly class Compression
             . " WHEN SUM(CASE WHEN state = 'failed' THEN 1 ELSE 0 END) > 0 THEN 'failed' ELSE 'no_savings' END AS state,"
             . " SUM(CASE WHEN state = 'ready' THEN source_size ELSE 0 END) AS source_size,"
             . " SUM(CASE WHEN state = 'ready' THEN output_size ELSE 0 END) AS output_size, MAX(changed_at) AS changed_at"
-            . ' FROM ' . self::TABLE . ' WHERE uid IN (' . self::CURRENT_JOBS . ') AND source_uid IN (?) GROUP BY source_uid',
+            . ' FROM ' . self::TABLE . ' WHERE uid IN (' . $this->currentJobs() . ') AND source_uid IN (?) GROUP BY source_uid',
             [array_map('intval', $files)], [ArrayParameterType::INTEGER],
         )->fetchAllAssociative();
         return array_column(array_map(static fn (array $job): array => [
@@ -94,7 +104,7 @@ final readonly class Compression
         $rows = $this->db()->executeQuery(
             'SELECT j.*, f.storage AS output_storage, f.identifier AS output_identifier, f.name AS output_name, f.missing AS output_missing'
             . ' FROM ' . self::TABLE . ' j LEFT JOIN sys_file f ON f.uid = j.output_uid'
-            . ' WHERE j.uid IN (' . self::CURRENT_JOBS . ')',
+            . ' WHERE j.uid IN (' . $this->currentJobs() . ')',
         )->fetchAllAssociative();
         $jobs = [];
         foreach ($rows as $row) {
@@ -106,6 +116,9 @@ final readonly class Compression
     /** Discover a variant or retry a stale mapping. The worker reads and hashes the bytes later. */
     public function queueRendered(ProcessedFile $file, int $pageId, ?array $job): void
     {
+        if (!$this->scope->allowsPage($pageId)) {
+            return;
+        }
         if ($job === null) {
             try {
                 $this->db()->insert(self::TABLE, [
@@ -159,7 +172,7 @@ final readonly class Compression
     public function demand(): array
     {
         $row = $this->db()->executeQuery(
-            'SELECT COUNT(*) AS open, MIN(changed_at) AS oldest FROM ' . self::TABLE . ' WHERE state = ? AND processed_uid > 0', ['queued'],
+            'SELECT COUNT(*) AS open, MIN(changed_at) AS oldest FROM ' . self::TABLE . ' WHERE uid IN (' . $this->currentJobs() . ') AND state = ? AND processed_uid > 0', ['queued'],
         )->fetchAssociative();
         $oldest = (int)($row['oldest'] ?? 0);
         return ['open' => (int)$row['open'], 'oldest' => $oldest > 0 ? min(self::day(time()), self::day($oldest)) : null];
@@ -169,14 +182,14 @@ final readonly class Compression
     public function done(): array
     {
         $db = $this->db();
-        $first = (int)$db->executeQuery('SELECT MIN(changed_at) FROM ' . self::TABLE)->fetchOne();
+        $first = (int)$db->executeQuery('SELECT MIN(changed_at) FROM ' . self::TABLE . ' WHERE ' . $this->scope->pageCondition('page_uid'))->fetchOne();
         if ($first === 0) {
             return [];
         }
         // The API accepts at most 62 days back; one day less stays clear of time zone edges.
         $day = max(self::day($first), self::day(strtotime('-61 days')));
         $counts = [];
-        foreach ($db->executeQuery('SELECT changed_at FROM ' . self::TABLE . ' WHERE state = ? AND changed_at >= ?', ['ready', strtotime($day)])
+        foreach ($db->executeQuery('SELECT changed_at FROM ' . self::TABLE . ' WHERE state = ? AND changed_at >= ? AND ' . $this->scope->pageCondition('page_uid'), ['ready', strtotime($day)])
             ->fetchFirstColumn() as $time) {
             $counts[self::day((int)$time)] = ($counts[self::day((int)$time)] ?? 0) + 1;
         }
@@ -192,7 +205,7 @@ final readonly class Compression
     {
         $db = $this->db();
         $jobs = $db->executeQuery(
-            'SELECT * FROM ' . self::TABLE . ' WHERE state = ? AND processed_uid > 0 ORDER BY uid LIMIT ' . max(1, min(20, $limit)), ['queued'],
+            'SELECT * FROM ' . self::TABLE . ' WHERE uid IN (' . $this->currentJobs() . ') AND state = ? AND processed_uid > 0 ORDER BY uid LIMIT ' . max(1, min(20, $limit)), ['queued'],
         )->fetchAllAssociative();
         $images = [];
         foreach ($jobs as $job) {
@@ -278,13 +291,13 @@ final readonly class Compression
         $db = $this->db();
         return $db->transactional(function () use ($db, $uid, $entry, $bytes, $dimensions): array {
             $job = $db->executeQuery('SELECT * FROM ' . self::TABLE . ' WHERE uid = ? FOR UPDATE', [$uid], [ParameterType::INTEGER])->fetchAssociative();
-            if (!$job || $job['state'] !== 'queued' || !hash_equals($job['source_hash'], $entry['sha256'])
+            if (!$job || !$this->scope->allowsPage((int)$job['page_uid']) || $job['state'] !== 'queued' || !hash_equals($job['source_hash'], $entry['sha256'])
                 || ($entry['types_hash'] ?? '') !== self::TYPES_HASH) {
                 return ['id' => $uid, 'status' => 'skipped', 'error' => 'source_changed'];
             }
             try {
                 $source = $this->jobFile($job);
-                $unchanged = hash_equals($job['source_hash'], hash('sha256', $this->source($source)));
+                $unchanged = hash_equals($job['source_hash'], $this->sourceHash($source));
             } catch (\Exception) {
                 $unchanged = false;
             }
@@ -337,13 +350,57 @@ final readonly class Compression
         if ($temporary === false || file_put_contents($temporary, $bytes, LOCK_EX) !== strlen($bytes)) {
             throw new RuntimeException('Unable to stage AVIF.');
         }
+        // TYPO3 13 can process AVIF but its default FAL allow-list omits it. Permit only this
+        // validated output for the duration of the import; never change an upload hook's file_types.
+        $allowed = $GLOBALS['TYPO3_CONF_VARS']['SYS']['mediafile_ext'];
+        $GLOBALS['TYPO3_CONF_VARS']['SYS']['mediafile_ext'] = implode(',', array_unique([...explode(',', $allowed), 'avif']));
         try {
             return $storage->addFile($temporary, $folder, $name, DuplicationBehavior::CANCEL, false);
         } finally {
+            $GLOBALS['TYPO3_CONF_VARS']['SYS']['mediafile_ext'] = $allowed;
             if (is_file($temporary)) {
                 unlink($temporary);
             }
         }
+    }
+
+    /** Remove every generated AVIF through FAL, including orphaned or physically missing outputs. */
+    public function reset(): int
+    {
+        $folders = [];
+        foreach ($this->storage->findAll() as $storage) {
+            if ($storage->hasFolder('user_upload/fitypo-optimized')) {
+                $folder = $storage->getFolder('user_upload/fitypo-optimized');
+                // Index outputs left by an interrupted import before looking up their file rows.
+                $folder->getFiles();
+                $folders[] = $folder;
+            }
+        }
+        $outputs = $this->database->getConnectionForTable('sys_file')->executeQuery(
+            'SELECT uid, name FROM sys_file WHERE uid IN (SELECT output_uid FROM ' . self::TABLE . ' WHERE output_uid > 0)'
+            . " OR identifier LIKE '/user_upload/fitypo-optimized/fitypo-%.avif'",
+        )->fetchAllAssociative();
+        $removed = 0;
+        foreach ($outputs as $output) {
+            if (!preg_match('/^fitypo-[0-9]+-[a-f0-9]{20}\.avif$/D', $output['name'])) {
+                continue;
+            }
+            $file = $this->files->getFileObject((int)$output['uid']);
+            if (!$file->delete()) {
+                throw new RuntimeException('AVIF konnte nicht entfernt werden: Datei ' . $file->getUid());
+            }
+            // FAL may move a file to a storage's recycler first. Delete it there as well.
+            if ($file->getStorage()->hasFile($file->getIdentifier()) && !$file->delete()) {
+                throw new RuntimeException('AVIF im Papierkorb konnte nicht entfernt werden: Datei ' . $file->getUid());
+            }
+            $removed++;
+        }
+        foreach ($folders as $folder) {
+            if ($folder->getFileCount() === 0 && $folder->getSubfolders() === [] && !$folder->delete(false)) {
+                throw new RuntimeException('Leerer fiTypo-Ordner konnte nicht entfernt werden.');
+            }
+        }
+        return $removed;
     }
 
     private static function day(int $time): string
@@ -373,7 +430,7 @@ final readonly class Compression
             . ' WHERE r.uid_local IN (?) AND r.deleted = 0',
             [$sources, $sources], [ArrayParameterType::INTEGER, ArrayParameterType::INTEGER],
         )->fetchFirstColumn();
-        $tags = array_map(static fn (int $page): string => 'pageId_' . $page, array_filter(array_map('intval', $pages)));
+        $tags = array_map(static fn (int $page): string => 'pageId_' . $page, array_filter(array_map('intval', $pages), fn (int $page): bool => $this->scope->allowsPage($page)));
         try {
             if ($tags !== []) {
                 $this->cache->flushCachesInGroupByTags('pages', array_values(array_unique($tags)));
@@ -381,6 +438,12 @@ final readonly class Compression
         } catch (\Exception) {
             // The imported files stay; the pages show them once their cache expires.
         }
+    }
+
+    /** FAL drivers only guarantee MD5/SHA1; our runner contract uses SHA256 of the bytes. */
+    public function sourceHash(ProcessedFile $file): string
+    {
+        return hash('sha256', $this->source($file));
     }
 
     private function source(ProcessedFile $file): string

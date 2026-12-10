@@ -28,6 +28,7 @@
                 <f:case value="unavailable"><p role="status">Die Aktivierung ist gerade nicht verfügbar.</p></f:case>
             </f:switch>
         </f:if>
+        <p>Aktivierung für {domain} · gilt für die gesamte TYPO3-Installation mit allen Sites.</p>
         <f:render partial="Setup/Activate" arguments="{setupUrl: setupUrl, formToken: formToken, setupFailed: setupFailed}" />
     </div>
 </section>
