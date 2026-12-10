@@ -1,2 +1,0 @@
-# cat=basic; type=string; label=Testbetrieb – Seiten-IDs: Kommagetrennte Seiten-IDs; alle Übersetzungen sind eingeschlossen. Leer: gesamte aktivierte TYPO3-Installation mit allen Sites.
-testPageIds =

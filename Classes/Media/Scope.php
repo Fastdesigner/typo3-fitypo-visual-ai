@@ -4,38 +4,104 @@ declare(strict_types=1);
 
 namespace Fastdesign\FitypoMedia\Media;
 
-use TYPO3\CMS\Core\Configuration\Exception\ExtensionConfigurationExtensionNotConfiguredException;
-use TYPO3\CMS\Core\Configuration\Exception\ExtensionConfigurationPathDoesNotExistException;
-use TYPO3\CMS\Core\Configuration\ExtensionConfiguration;
+use TYPO3\CMS\Core\Registry;
+use TYPO3\CMS\Core\Cache\CacheManager;
 use TYPO3\CMS\Core\Database\ConnectionPool;
 
 /** One installation-wide access and test-page boundary for rendering, jobs and reporting. */
 final readonly class Scope
 {
-    private string $selection;
+    // Configuration survives deployments and Reset's operational fitypo namespace.
+    private const NAMESPACE = 'fitypo_scope';
+    private const KEY = 'test_pages';
     private \stdClass $state;
 
-    public function __construct(ExtensionConfiguration $configuration, private ConnectionPool $database, private ApiClient $api)
+    public function __construct(private Registry $registry, private ConnectionPool $database, private ApiClient $api, private CacheManager $cache)
     {
-        try {
-            $this->selection = trim((string)($configuration->get('fitypo', 'testPageIds') ?? ''));
-        } catch (ExtensionConfigurationExtensionNotConfiguredException|ExtensionConfigurationPathDoesNotExistException) {
-            // Until TYPO3 synchronises the new setting after an update, the whole installation is in scope.
-            $this->selection = '';
-        }
-        $this->state = new \stdClass();
+        $this->state = (object)['selection' => $registry->get(self::NAMESPACE, self::KEY, [])];
     }
 
     public function isTestMode(): bool
     {
-        return $this->selection !== '';
+        return $this->state->selection !== [];
     }
 
     /** Exact pages, including every translation of a selected page; never descendants. */
     public function testPages(): array
     {
-        $value = $this->selection;
-        return $value === '' ? [] : array_values(array_unique(array_filter(array_map('intval', explode(',', $value)), static fn (int $id): bool => $id > 0)));
+        $value = $this->state->selection;
+        // A malformed nonempty registry value must never widen the scope.
+        return is_array($value) ? array_values(array_unique(array_filter($value, static fn ($id): bool => is_int($id) && $id > 0))) : [];
+    }
+
+    /** Titles for the module; retain missing IDs so deletion cannot silently end test mode. */
+    public function testPageDetails(): array
+    {
+        if (isset($this->state->details)) {
+            return $this->state->details;
+        }
+        $ids = $this->testPages();
+        $rows = $ids === [] ? [] : $this->database->getConnectionForTable('pages')->executeQuery(
+            'SELECT uid, title, l10n_parent FROM pages WHERE deleted = 0 AND uid IN (' . implode(',', $ids) . ')',
+        )->fetchAllAssociativeIndexed();
+        return $this->state->details = array_map(static fn (int $id): array => [
+            'id' => $id, 'title' => $rows[$id]['title'] ?? ('Seite ' . $id),
+            'original' => (int)($rows[$id]['l10n_parent'] ?? 0) ?: $id,
+        ], $ids);
+    }
+
+    /** Independent of activation, so the boundary can be set before the first work step. */
+    public function isTestPage(int $id): bool
+    {
+        $page = $this->page($id);
+        $original = (int)($page['l10n_parent'] ?? 0) ?: $id;
+        return $id > 0 && in_array($original, array_column($this->testPageDetails(), 'original'), true);
+    }
+
+    public function addTestPage(int $id): void
+    {
+        $page = $this->page($id);
+        if (!$page || $this->isTestPage($id)) {
+            return;
+        }
+        $this->save([...$this->testPages(), (int)$page['l10n_parent'] ?: $id]);
+    }
+
+    /** False requests confirmation instead of removing the last selected page. */
+    public function removeTestPage(int $id): bool
+    {
+        if (!$this->isTestPage($id)) {
+            return true;
+        }
+        $page = $this->page($id);
+        $original = (int)($page['l10n_parent'] ?? 0) ?: $id;
+        $remaining = array_column(array_filter($this->testPageDetails(), static fn (array $selected): bool => $selected['original'] !== $original), 'id');
+        if ($remaining === []) {
+            return false;
+        }
+        $this->save($remaining);
+        return true;
+    }
+
+    public function endTestMode(): void
+    {
+        $this->save([]);
+    }
+
+    private function save(array $pages): void
+    {
+        $this->registry->set(self::NAMESPACE, self::KEY, $pages);
+        $this->state->selection = $pages;
+        unset($this->state->pages, $this->state->details);
+        // Cached HTML may still contain AVIF URLs from the previous boundary.
+        $this->cache->flushCachesInGroup('pages');
+    }
+
+    private function page(int $id): array|false
+    {
+        return $this->database->getConnectionForTable('pages')->select(
+            ['title', 'l10n_parent'], 'pages', ['uid' => $id, 'deleted' => 0],
+        )->fetchAssociative();
     }
 
     /** $column is an internal SQL identifier, never user input. An invalid nonempty list fails closed. */

@@ -70,6 +70,7 @@ final readonly class MediaController
         $setupUrl = $this->uri->buildUriFromRoute(self::ROUTE, ['id' => $pageId, 'setup' => 1]);
         $protection = $this->protection->createFromRequest($request);
         $setupFailed = false;
+        $scopeConfirmation = false;
         $resetConfirmation = false;
         $resetResult = null;
 
@@ -80,7 +81,21 @@ final readonly class MediaController
                 || !$protection->validateToken($body['formToken'], self::ROUTE, 'write', (string)$pageId)) {
                 return new JsonResponse(['error' => 'invalid_form'], 403);
             }
-            if ($action === 'reset-confirm') {
+            $returnUrl = $setup ? $setupUrl : $url;
+            if ($action === 'test-page-add') {
+                $this->scope->addTestPage($pageId);
+                return new RedirectResponse($returnUrl, 303);
+            } elseif ($action === 'test-page-remove') {
+                if ($this->scope->removeTestPage($pageId)) {
+                    return new RedirectResponse($returnUrl, 303);
+                }
+                $scopeConfirmation = true;
+            } elseif ($action === 'test-end-confirm') {
+                $scopeConfirmation = $this->scope->isTestMode();
+            } elseif ($action === 'test-end') {
+                $this->scope->endTestMode();
+                return new RedirectResponse($returnUrl, 303);
+            } elseif ($action === 'reset-confirm') {
                 $resetConfirmation = true;
             } elseif ($action === 'reset') {
                 $resetResult = $this->reset->run();
@@ -128,6 +143,9 @@ final readonly class MediaController
             unset($reference);
             $categories = ImageProgress::categories($context['references']);
         }
+        $testPages = array_map(fn (array $page): array => $page + [
+            'url' => (string)$this->uri->buildUriFromRoute(self::ROUTE, ['id' => $page['id']] + ($setup ? ['setup' => 1] : [])),
+        ], $this->scope->testPageDetails());
         $module = $this->templates->create($request);
         $module->setTitle($access['vision'] ? 'fiTypo Visual AI' : 'fiTypo Media');
         $module->assignMultiple([
@@ -136,7 +154,11 @@ final readonly class MediaController
             'setupUrl' => (string)$setupUrl,
             'setupFailed' => $setupFailed,
             'domain' => $domain,
-            'testPages' => implode(', ', $this->scope->testPages()),
+            'testPages' => $testPages,
+            'selectedPageId' => $pageId,
+            'selectedTestPage' => $this->scope->isTestPage($pageId),
+            'scopeConfirmation' => $scopeConfirmation,
+            'returnUrl' => (string)($setup ? $setupUrl : $url),
             'testMode' => $this->scope->isTestMode(),
             'resetConfirmation' => $resetConfirmation,
             'resetResult' => $resetResult,

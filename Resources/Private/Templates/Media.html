@@ -2,7 +2,37 @@
 <f:layout name="Module" />
 
 <f:section name="Content">
-    <f:if condition="{testMode}"><p class="alert alert-warning" role="status"><strong>Testbetrieb</strong> · Seiten: {testPages} (einschließlich aller Übersetzungen)</p></f:if>
+    <f:if condition="{testMode}">
+        <div class="alert alert-warning" role="status">
+            <strong>Testbetrieb</strong> · Seiten einschließlich aller Übersetzungen:
+            <ul class="list-inline mb-0">
+                <f:for each="{testPages}" as="testPage"><li class="list-inline-item"><a href="{testPage.url}">{testPage.title}</a></li></f:for>
+            </ul>
+        </div>
+    </f:if>
+    <form action="{returnUrl}" method="post" class="mb-3">
+        <input type="hidden" name="formToken" value="{formToken}">
+        <f:if condition="{scopeConfirmation}">
+            <f:then>
+                <p>Testbetrieb beenden und fiTypo auf der gesamten aktivierten TYPO3-Installation mit allen Sites einsetzen?</p>
+                <div class="d-flex flex-wrap gap-2">
+                    <button class="btn btn-warning" name="action" value="test-end" type="submit">Testbetrieb beenden</button>
+                    <a class="btn btn-default" href="{returnUrl}">Abbrechen</a>
+                </div>
+            </f:then>
+            <f:else>
+                <div class="d-flex flex-wrap gap-2">
+                    <f:if condition="{selectedPageId}">
+                        <f:if condition="{selectedTestPage}">
+                            <f:then><button class="btn btn-default" name="action" value="test-page-remove" type="submit">Aus Testseiten entfernen</button></f:then>
+                            <f:else><button class="btn btn-default" name="action" value="test-page-add" type="submit">Als Testseite hinzufügen</button></f:else>
+                        </f:if>
+                    </f:if>
+                    <f:if condition="{testMode}"><button class="btn btn-default" name="action" value="test-end-confirm" type="submit">Testbetrieb beenden</button></f:if>
+                </div>
+            </f:else>
+        </f:if>
+    </form>
     <f:if condition="{siteRoots -> f:count()} > 1">
         <nav aria-label="Site auswählen" class="mb-3">
             <f:for each="{siteRoots}" as="root"><a class="btn btn-default" href="{root.url}" aria-current="{f:if(condition: root.selected, then: 'page', else: 'false')}">{root.host}</a> </f:for>
