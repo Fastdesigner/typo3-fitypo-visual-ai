@@ -102,6 +102,11 @@ final readonly class ApiClient
         }
     }
 
+    public function hasLocalActivation(): bool
+    {
+        return is_file(self::tokenFile());
+    }
+
     public function activate(string $domain, #[\SensitiveParameter] string $code): bool
     {
         $key = (string)($GLOBALS['TYPO3_CONF_VARS']['SYS']['encryptionKey'] ?? '');

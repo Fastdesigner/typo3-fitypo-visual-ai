@@ -54,12 +54,27 @@ final readonly class PageMedia
         return strtolower((string)(parse_url((string)($site->getConfiguration()['base'] ?? ''), PHP_URL_HOST) ?: $request->getHost()));
     }
 
-    public function siteRoots(UriInterface $request): array
+    /** The page tree's explicit selection, never the setup domain's fallback root. */
+    public function selectedPage(int $id, UriInterface $request): ?array
     {
-        return array_values(array_map(static fn (Site $site): array => [
-            'id' => $site->getRootPageId(),
-            'host' => self::activationHost($site, $request),
-        ], $this->sites->getAllSites()));
+        if ($id < 1) {
+            return null;
+        }
+        $page = $this->database->getConnectionForTable('pages')->select(
+            ['title'], 'pages', ['uid' => $id, 'deleted' => 0],
+        )->fetchAssociative();
+        if (!$page) {
+            return null;
+        }
+        $host = '';
+        if (count($this->sites->getAllSites()) > 1) {
+            try {
+                $host = self::activationHost($this->sites->getSiteByPageId($id), $request);
+            } catch (SiteNotFoundException) {
+                // A page outside all configured sites has no host to display.
+            }
+        }
+        return ['id' => $id, 'title' => $page['title'], 'host' => $host];
     }
 
     public function splashImages(Site $site, int $pageId): array

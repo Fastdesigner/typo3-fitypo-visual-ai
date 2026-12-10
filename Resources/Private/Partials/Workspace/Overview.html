@@ -5,6 +5,7 @@
         <h1 class="fitypo-progress__title" id="fi-progress-title">Bilder der Website</h1>
         <f:if condition="{status} != 'active'"><p class="fitypo-progress__notice" role="status">fiTypo ist gerade nicht erreichbar und arbeitet danach weiter.</p></f:if>
         <f:if condition="!{vision}"><a class="btn btn-default" href="https://fastdesign.de/de/shop#shop-plugins" target="_blank" rel="noopener">Alt-Texte mit fiTypo Visual AI</a></f:if>
+        <f:render partial="Controls/Pages" arguments="{_all}" />
     </header>
 
     <div class="fitypo-progress__overview" data-charts="{stats.days -> f:format.json()}">
@@ -82,11 +83,17 @@
             <div class="fitypo-progress__empty">
                 <f:if condition="{page}">
                     <f:then><p>Auf dieser Seite sind keine Bilder eingebunden. Wähle im Seitenbaum eine Seite mit Bildern.</p></f:then>
-                    <f:else><p>Wähle im Seitenbaum eine Seite mit Bildern.</p></f:else>
+                    <f:else>
+                        <f:if condition="{testMode} && {selectedPage} && !{selectedTestPage}">
+                            <f:then><p>Füge diese Seite oben zu den Testseiten hinzu.</p></f:then>
+                            <f:else><p>Wähle im Seitenbaum eine Seite mit Bildern.</p></f:else>
+                        </f:if>
+                    </f:else>
                 </f:if>
 
             </div>
         </f:else>
     </f:if>
+    <f:render partial="Controls/Reset" arguments="{_all}" />
 </section>
 </html>

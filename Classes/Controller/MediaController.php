@@ -54,6 +54,8 @@ final readonly class MediaController
         }
         $query = $request->getQueryParams();
         $pageId = filter_var($query['id'] ?? 0, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: 0;
+        $selectedPage = $this->media->selectedPage($pageId, $request->getUri());
+        $selectedPageId = $selectedPage['id'] ?? 0;
         $access = $this->api->access();
         $this->api->rememberAccess($access);
         $status = $access['status'];
@@ -66,8 +68,8 @@ final readonly class MediaController
         $site = $this->media->siteForSetup($pageId);
         $domain = $site ? PageMedia::activationHost($site, $request->getUri()) : '';
         $context = $setup ? null : $this->media->context($pageId, $request->getUri());
-        $url = $this->uri->buildUriFromRoute(self::ROUTE, ['id' => $pageId]);
-        $setupUrl = $this->uri->buildUriFromRoute(self::ROUTE, ['id' => $pageId, 'setup' => 1]);
+        $url = $this->uri->buildUriFromRoute(self::ROUTE, ['id' => $selectedPageId]);
+        $setupUrl = $this->uri->buildUriFromRoute(self::ROUTE, ['id' => $selectedPageId, 'setup' => 1]);
         $protection = $this->protection->createFromRequest($request);
         $setupFailed = false;
         $scopeConfirmation = false;
@@ -78,15 +80,16 @@ final readonly class MediaController
             $body = (array)$request->getParsedBody();
             $action = $body['action'] ?? '';
             if (!is_string($body['formToken'] ?? null)
-                || !$protection->validateToken($body['formToken'], self::ROUTE, 'write', (string)$pageId)) {
+                || !$protection->validateToken($body['formToken'], self::ROUTE, 'write', (string)$selectedPageId)) {
                 return new JsonResponse(['error' => 'invalid_form'], 403);
             }
             $returnUrl = $setup ? $setupUrl : $url;
             if ($action === 'test-page-add') {
-                $this->scope->addTestPage($pageId);
+                $this->scope->addTestPage($selectedPageId);
                 return new RedirectResponse($returnUrl, 303);
             } elseif ($action === 'test-page-remove') {
-                if ($this->scope->removeTestPage($pageId)) {
+                $removeId = filter_var($body['testPageId'] ?? $selectedPageId, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: 0;
+                if ($this->scope->removeTestPage($removeId)) {
                     return new RedirectResponse($returnUrl, 303);
                 }
                 $scopeConfirmation = true;
@@ -118,14 +121,9 @@ final readonly class MediaController
         }
 
         $this->assets->addStyleSheet('fitypo-media-brand', 'EXT:fitypo/Resources/Public/Css/onboarding.css');
-        $siteRoots = [];
         if (!$setup) {
             $this->assets->addStyleSheet('fitypo-media-workspace', 'EXT:fitypo/Resources/Public/Css/media.css');
             $this->pageRenderer->loadJavaScriptModule('@fastdesign/fitypo/media.js');
-        }
-        foreach ($this->media->siteRoots($request->getUri()) as $root) {
-            $siteRoots[] = $root + ['selected' => $root['id'] === $pageId,
-                'url' => (string)$this->uri->buildUriFromRoute(self::ROUTE, ['id' => $root['id']])];
         }
         $busy = false;
         $categories = [];
@@ -143,9 +141,6 @@ final readonly class MediaController
             unset($reference);
             $categories = ImageProgress::categories($context['references']);
         }
-        $testPages = array_map(fn (array $page): array => $page + [
-            'url' => (string)$this->uri->buildUriFromRoute(self::ROUTE, ['id' => $page['id']] + ($setup ? ['setup' => 1] : [])),
-        ], $this->scope->testPageDetails());
         $module = $this->templates->create($request);
         $module->setTitle($access['vision'] ? 'fiTypo Visual AI' : 'fiTypo Media');
         $module->assignMultiple([
@@ -154,18 +149,18 @@ final readonly class MediaController
             'setupUrl' => (string)$setupUrl,
             'setupFailed' => $setupFailed,
             'domain' => $domain,
-            'testPages' => $testPages,
-            'selectedPageId' => $pageId,
-            'selectedTestPage' => $this->scope->isTestPage($pageId),
+            'testPages' => $this->scope->testPageDetails(),
+            'selectedPage' => $selectedPage,
+            'selectedTestPage' => $this->scope->isTestPage($selectedPageId),
             'scopeConfirmation' => $scopeConfirmation,
             'returnUrl' => (string)($setup ? $setupUrl : $url),
             'testMode' => $this->scope->isTestMode(),
             'resetConfirmation' => $resetConfirmation,
             'resetResult' => $resetResult,
+            'canReset' => $this->reset->available(),
             'status' => $status,
             'vision' => $access['vision'],
             'splashImages' => $setup && $site ? $this->media->splashImages($site, $pageId) : [],
-            'siteRoots' => $siteRoots,
             'busy' => $busy,
             'categories' => $categories,
             'stats' => $setup ? null : $this->statistics->site(),
@@ -173,8 +168,7 @@ final readonly class MediaController
             'profileUrl' => $context ? (string)$this->uri->buildUriFromRoute((new Typo3Version())->getMajorVersion() >= 14 ? 'site_configuration.editSettings' : 'site_settings.edit', [
                 'site' => $context['siteIdentifier'], 'returnUrl' => (string)$url,
             ]) : '',
-            'url' => (string)$url,
-            'formToken' => $protection->generateToken(self::ROUTE, 'write', (string)$pageId),
+            'formToken' => $protection->generateToken(self::ROUTE, 'write', (string)$selectedPageId),
         ]);
         return $module->renderResponse('Media');
     }
