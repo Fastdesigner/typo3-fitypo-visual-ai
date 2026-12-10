@@ -64,7 +64,8 @@ final readonly class Scope
         if (!$page || $this->isTestPage($id)) {
             return;
         }
-        $this->save([...$this->testPages(), (int)$page['l10n_parent'] ?: $id]);
+        $original = (int)$page['l10n_parent'] ?: $id;
+        $this->save([...$this->testPages(), $original], [$original]);
     }
 
     /** False requests confirmation instead of removing the last selected page. */
@@ -79,22 +80,29 @@ final readonly class Scope
         if ($remaining === []) {
             return false;
         }
-        $this->save($remaining);
+        $this->save($remaining, [$original]);
         return true;
     }
 
     public function endTestMode(): void
     {
-        $this->save([]);
+        // Pages outside the boundary never linked an AVIF; work extends to them through the regular discovery.
+        $this->save([], []);
     }
 
-    private function save(array $pages): void
+    /** $changed: pages entering or leaving the boundary, whose cached HTML must follow it. */
+    private function save(array $pages, array $changed): void
     {
+        $narrowed = !$this->isTestMode() && $pages !== [] && $this->api->hasActiveAccess();
         $this->registry->set(self::NAMESPACE, self::KEY, $pages);
         $this->state->selection = $pages;
         unset($this->state->pages, $this->state->details);
-        // Cached HTML may still contain AVIF URLs from the previous boundary.
-        $this->cache->flushCachesInGroup('pages');
+        if ($narrowed) {
+            // Every cached page of the whole installation may still link AVIF files.
+            $this->cache->flushCachesInGroup('pages');
+        } elseif ($changed !== []) {
+            $this->cache->flushCachesInGroupByTags('pages', array_map(static fn (int $id): string => 'pageId_' . $id, $changed));
+        }
     }
 
     private function page(int $id): array|false
