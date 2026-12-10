@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Fastdesign\FitypoMedia\Media;
 
+use TYPO3\CMS\Core\Configuration\Exception\ExtensionConfigurationExtensionNotConfiguredException;
+use TYPO3\CMS\Core\Configuration\Exception\ExtensionConfigurationPathDoesNotExistException;
 use TYPO3\CMS\Core\Configuration\ExtensionConfiguration;
 use TYPO3\CMS\Core\Database\ConnectionPool;
 
@@ -15,7 +17,12 @@ final readonly class Scope
 
     public function __construct(ExtensionConfiguration $configuration, private ConnectionPool $database, private ApiClient $api)
     {
-        $this->selection = trim((string)($configuration->get('fitypo')['testPageIds'] ?? ''));
+        try {
+            $this->selection = trim((string)($configuration->get('fitypo', 'testPageIds') ?? ''));
+        } catch (ExtensionConfigurationExtensionNotConfiguredException|ExtensionConfigurationPathDoesNotExistException) {
+            // Until TYPO3 synchronises the new setting after an update, the whole installation is in scope.
+            $this->selection = '';
+        }
         $this->state = new \stdClass();
     }
 

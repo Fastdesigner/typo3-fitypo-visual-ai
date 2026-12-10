@@ -41,7 +41,8 @@ final readonly class Reset
             // Keep the cache work across a partial failure, even after files have been removed.
             $this->registry->set('fitypo', 'reset_pages', $pages);
             $jobs = $db->executeQuery('SELECT a.reference_uid, a.result_text, (SELECT o.source_alt FROM tx_fitypo_analysis o'
-                . ' WHERE o.reference_uid = a.reference_uid ORDER BY o.uid LIMIT 1) AS original_alt'
+                // The text before fiTypo's first write; failed or skipped jobs never wrote.
+                . " WHERE o.reference_uid = a.reference_uid AND o.state = 'applied' ORDER BY o.uid LIMIT 1) AS original_alt"
                 . " FROM tx_fitypo_analysis a WHERE a.state = 'applied' AND a.uid IN"
                 . " (SELECT MAX(uid) FROM tx_fitypo_analysis WHERE state = 'applied' GROUP BY reference_uid)")->fetchAllAssociative();
             foreach ($jobs as $job) {
