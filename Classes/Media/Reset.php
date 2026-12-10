@@ -21,6 +21,19 @@ final readonly class Reset
         private Registry $registry,
     ) {}
 
+    public function available(): bool
+    {
+        if ($this->api->hasLocalActivation()) {
+            return true;
+        }
+        foreach (['tx_fitypo_analysis', 'tx_fitypo_compress'] as $table) {
+            if ($this->database->getConnectionForTable($table)->select(['uid'], $table, [], [], [], 1)->fetchOne()) {
+                return true;
+            }
+        }
+        return $this->registry->get('fitypo', 'reset_pages', []) !== [];
+    }
+
     public function run(): array
     {
         $result = ['restored' => 0, 'skipped' => 0, 'categories_removed' => 0, 'files_removed' => 0, 'pages_flushed' => 0,

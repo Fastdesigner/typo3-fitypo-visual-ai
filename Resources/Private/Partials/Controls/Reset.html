@@ -1,0 +1,39 @@
+<html xmlns:f="http://typo3.org/ns/TYPO3/CMS/Fluid/ViewHelpers" data-namespace-typo3-fluid="true">
+<f:if condition="{canReset} || {resetResult} || {resetConfirmation}">
+    <footer class="fitypo-maintenance">
+        <f:if condition="{resetResult}">
+            <div role="status">
+                <p><f:if condition="{resetResult.errors}"><f:then>Zurücksetzen unvollständig. Bitte erneut versuchen.</f:then><f:else>fiTypo wurde zurückgesetzt.</f:else></f:if></p>
+                <f:if condition="{resetResult.restored} || {resetResult.skipped} || {resetResult.categories_removed} || {resetResult.files_removed} || {resetResult.pages_flushed}">
+                    <p><f:if condition="{resetResult.restored}">Wiederhergestellte Alt-Texte: {resetResult.restored}. </f:if>
+                        <f:if condition="{resetResult.skipped}">Beibehaltene redaktionelle Änderungen: {resetResult.skipped}. </f:if>
+                        <f:if condition="{resetResult.categories_removed}">Entfernte Kategorien: {resetResult.categories_removed}. </f:if>
+                        <f:if condition="{resetResult.files_removed}">Entfernte optimierte Dateien: {resetResult.files_removed}. </f:if>
+                        <f:if condition="{resetResult.pages_flushed}">Aktualisierte Seiten: {resetResult.pages_flushed}.</f:if></p>
+                </f:if>
+                <f:if condition="{resetResult.activation_removed}"><p>Zum Aktivieren wird ein neuer Freischaltcode benötigt.</p></f:if>
+            </div>
+        </f:if>
+        <f:if condition="{resetConfirmation}">
+            <f:then>
+                <form action="{returnUrl}" method="post">
+                    <input type="hidden" name="formToken" value="{formToken}">
+                    <p>Alle fiTypo-Ergebnisse und die Aktivierung entfernen? Redaktionell geänderte Alt-Texte bleiben erhalten. Zum Neustart wird ein neuer Freischaltcode benötigt.</p>
+                    <div class="fitypo-controls__pages">
+                        <button class="btn" name="action" value="reset" type="submit">fiTypo zurücksetzen</button>
+                        <a class="btn" href="{returnUrl}">Abbrechen</a>
+                    </div>
+                </form>
+            </f:then>
+            <f:else>
+                <f:if condition="{canReset} || {resetResult.errors}">
+                    <form action="{returnUrl}" method="post">
+                        <input type="hidden" name="formToken" value="{formToken}">
+                        <button class="btn btn-link" name="action" value="reset-confirm" type="submit">fiTypo zurücksetzen…</button>
+                    </form>
+                </f:if>
+            </f:else>
+        </f:if>
+    </footer>
+</f:if>
+</html>

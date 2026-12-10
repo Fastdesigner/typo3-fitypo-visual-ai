@@ -11,25 +11,28 @@
     <div class="fitypo-onboarding__dialog">
         <div class="fitypo-onboarding__identity">
             <span class="fitypo-onboarding__brand" role="img" aria-label="Fastdesign"></span>
-            <f:if condition="{status} == 'active'"><span class="fitypo-onboarding__active">Aktiviert</span></f:if>
         </div>
         <h1 id="fitypo-onboarding-title">fiTypo</h1>
         <p class="fitypo-onboarding__promise">Ladezeiten optimieren, SEO und Barrierefreiheit mit KI verbessern.</p>
-        <div class="fitypo-onboarding__links fitypo-onboarding__actions">
-            <a class="btn btn-primary" href="https://fastdesign.de/de/shop#shop-plugins" target="_blank" rel="noopener"
-               aria-label="Freischaltcode bestellen (öffnet einen neuen Tab)">Freischaltcode bestellen</a>
-            <a href="https://fastdesign.de/de/ficms/plugins/fitypo-visual-ai" target="_blank" rel="noopener noreferrer">Mehr erfahren</a>
-        </div>
-
-        <f:if condition="!{setupFailed}">
-            <f:switch expression="{status}">
-                <f:case value="inactive"><p role="status">Die Freischaltung steht noch aus.</p></f:case>
-                <f:case value="unauthorized"><p role="status">Bitte gib einen neuen Freischaltcode ein.</p></f:case>
-                <f:case value="unavailable"><p role="status">Die Aktivierung ist gerade nicht verfügbar.</p></f:case>
-            </f:switch>
-        </f:if>
-        <p>Aktivierung für {domain} · gilt für die gesamte TYPO3-Installation mit allen Sites.</p>
-        <f:render partial="Setup/Activate" arguments="{setupUrl: setupUrl, formToken: formToken, setupFailed: setupFailed}" />
+        <f:render partial="Controls/Pages" arguments="{_all}" />
+        <section class="fitypo-onboarding__activation" aria-labelledby="fitypo-activation-title">
+            <h2 class="fitypo-panel__title" id="fitypo-activation-title">fiTypo aktivieren</h2>
+            <p>Aktivierung für <strong>{domain}</strong></p>
+            <f:if condition="!{setupFailed}">
+                <f:switch expression="{status}">
+                    <f:case value="inactive"><p role="status">Die Freischaltung steht noch aus.</p></f:case>
+                    <f:case value="unauthorized"><p role="status">Bitte gib einen neuen Freischaltcode ein.</p></f:case>
+                    <f:case value="unavailable"><p role="status">Die Aktivierung ist gerade nicht verfügbar.</p></f:case>
+                </f:switch>
+            </f:if>
+            <f:render partial="Setup/Activate" arguments="{setupUrl: setupUrl, formToken: formToken, setupFailed: setupFailed}" />
+            <div class="fitypo-onboarding__links">
+                <a href="https://fastdesign.de/de/shop#shop-plugins" target="_blank" rel="noopener"
+                   aria-label="Freischaltcode bestellen (öffnet einen neuen Tab)">Freischaltcode bestellen</a>
+                <a href="https://fastdesign.de/de/ficms/plugins/fitypo-visual-ai" target="_blank" rel="noopener noreferrer">Mehr erfahren</a>
+            </div>
+        </section>
+        <f:render partial="Controls/Reset" arguments="{_all}" />
     </div>
 </section>
 </html>

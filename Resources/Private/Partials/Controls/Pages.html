@@ -1,0 +1,47 @@
+<html xmlns:f="http://typo3.org/ns/TYPO3/CMS/Fluid/ViewHelpers" data-namespace-typo3-fluid="true">
+<section class="fitypo-controls" aria-labelledby="fitypo-pages-title">
+    <h2 class="fitypo-panel__title" id="fitypo-pages-title">Seiten auswählen</h2>
+    <p><f:if condition="{testMode}"><f:then>Nur diese Seiten und ihre Übersetzungen.</f:then><f:else>Alle Seiten der Installation.</f:else></f:if></p>
+    <div class="fitypo-controls__pages">
+        <f:for each="{testPages}" as="testPage">
+            <form action="{returnUrl}" method="post">
+                <input type="hidden" name="formToken" value="{formToken}">
+                <input type="hidden" name="testPageId" value="{testPage.id}">
+                <button class="btn fitypo-controls__chip" name="action" value="test-page-remove" type="submit"
+                        aria-label="{testPage.title} aus Testseiten entfernen">{testPage.title} <span aria-hidden="true">×</span></button>
+            </form>
+        </f:for>
+        <f:if condition="{selectedPage}">
+            <f:then>
+                <f:if condition="!{selectedTestPage}">
+                    <form action="{returnUrl}" method="post">
+                        <input type="hidden" name="formToken" value="{formToken}">
+                        <button class="btn" name="action" value="test-page-add" type="submit">+ {selectedPage.title}<f:if condition="{selectedPage.host}"><small class="fitypo-controls__host">{selectedPage.host}</small></f:if></button>
+                    </form>
+                </f:if>
+            </f:then>
+            <f:else><p>Seite links im Seitenbaum wählen</p></f:else>
+        </f:if>
+    </div>
+    <f:if condition="{scopeConfirmation}">
+        <f:then>
+            <form class="fitypo-controls__confirmation" action="{returnUrl}" method="post">
+                <input type="hidden" name="formToken" value="{formToken}">
+                <p>fiTypo auf allen Seiten der Installation einsetzen?</p>
+                <div class="fitypo-controls__pages">
+                    <button class="btn" name="action" value="test-end" type="submit">Alle Seiten freigeben</button>
+                    <a class="btn" href="{returnUrl}">Abbrechen</a>
+                </div>
+            </form>
+        </f:then>
+        <f:else>
+            <f:if condition="{testMode}">
+                <form action="{returnUrl}" method="post">
+                    <input type="hidden" name="formToken" value="{formToken}">
+                    <button class="btn btn-link" name="action" value="test-end-confirm" type="submit">Alle Seiten freigeben</button>
+                </form>
+            </f:if>
+        </f:else>
+    </f:if>
+</section>
+</html>

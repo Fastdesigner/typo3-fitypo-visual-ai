@@ -28,9 +28,10 @@
     position: relative;
     isolation: isolate;
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     place-items: center;
     box-sizing: border-box;
-    flex: 1;
+    flex: 1 0 auto;
     padding: clamp(1rem, 4vw, 3rem);
     overflow: hidden;
     background: var(--fi-ink);
@@ -97,12 +98,6 @@
     background: url("../Images/Setup/fastdesign.avif") left center / contain no-repeat;
 }
 
-.fitypo-onboarding__active {
-    color: #ff9a72;
-    font-size: .9rem;
-    font-weight: 650;
-}
-
 .fitypo-onboarding__dialog h1 {
     margin: 0 0 .45rem;
     color: inherit;
@@ -113,15 +108,9 @@
     letter-spacing: -.025em;
 }
 
-.fitypo-onboarding__dialog > p {
-    margin: 0 0 1.15rem;
-    color: #e4d7ce;
-    line-height: 1.45;
-}
-
 .fitypo-onboarding__dialog .fitypo-onboarding__promise {
     max-inline-size: 37ch;
-    margin-block-end: 1.5rem;
+    margin: 0 0 1.5rem;
     color: var(--fi-paper);
     font-size: clamp(1.05rem, 2vw, 1.3rem);
     line-height: 1.3;
@@ -154,7 +143,9 @@
     color: #c7b5a9;
 }
 
-.fitypo-onboarding__dialog :is(.btn-primary, .fitypo-onboarding__activate) {
+.fitypo-onboarding__dialog .btn-primary,
+.fitypo-controls .btn,
+.fitypo-maintenance .btn {
     flex: 0 0 auto;
     padding: .65rem 1rem;
     border-radius: .6rem;
@@ -172,12 +163,17 @@
     background: #ff6a2c;
 }
 
-.fitypo-onboarding__dialog .fitypo-onboarding__activate {
+.fitypo-controls .btn,
+.fitypo-maintenance .btn {
     border: 1px solid #a68d7e;
     color: var(--fi-paper);
+    background: transparent;
+    white-space: normal;
+    overflow-wrap: anywhere;
 }
 
-.fitypo-onboarding__dialog .fitypo-onboarding__activate:hover {
+.fitypo-controls .btn:hover,
+.fitypo-maintenance .btn:hover {
     background: #433228;
 }
 
@@ -190,17 +186,15 @@
     font-size: .94rem;
 }
 
-.fitypo-onboarding__actions {
-    margin-block-end: 1.4rem;
-}
-
 .fitypo-onboarding__links a:not(.btn) {
     color: #ffad87;
     font-weight: 650;
     text-underline-offset: .22em;
 }
 
-.fitypo-onboarding__dialog :is(a, button, input):focus-visible {
+.fitypo-onboarding__dialog :is(a, button, input):focus-visible,
+.fitypo-controls .btn:focus-visible,
+.fitypo-maintenance .btn:focus-visible {
     outline: 2px solid #ffad87;
     outline-offset: 3px;
 }
@@ -209,4 +203,76 @@
     .fitypo-onboarding__form .form-control {
         flex-basis: 7rem;
     }
+}
+
+/* Shared page selection and reset controls in setup and workspace. */
+.fitypo-panel__title {
+    margin: 0;
+    color: inherit;
+    font: 650 1.1rem/1.25 "fiTypo Bricolage", system-ui, sans-serif;
+    overflow-wrap: anywhere;
+}
+
+.fitypo-controls,
+.fitypo-onboarding__activation {
+    display: grid;
+    gap: .75rem;
+    min-inline-size: 0;
+}
+
+.fitypo-onboarding__activation {
+    margin-block-start: 1.5rem;
+}
+
+.fitypo-controls p,
+.fitypo-onboarding__activation p,
+.fitypo-maintenance p {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+.fitypo-controls__pages {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .5rem;
+}
+
+.fitypo-controls__pages form {
+    max-inline-size: 100%;
+}
+
+.fitypo-controls .fitypo-controls__chip {
+    padding: .35rem .7rem;
+    border-radius: 2rem;
+}
+
+.fitypo-controls__host {
+    font-weight: 400;
+}
+
+.fitypo-controls .btn-link,
+.fitypo-maintenance .btn-link {
+    padding: 0;
+    border: 0;
+    font-weight: 500;
+    text-decoration: underline;
+    text-underline-offset: .22em;
+}
+
+.fitypo-controls__confirmation,
+.fitypo-maintenance {
+    display: grid;
+    gap: .75rem;
+    padding-block-start: 1rem;
+    border-block-start: 1px solid #6f4a38;
+}
+
+.fitypo-maintenance p {
+    margin-block-end: .75rem;
+}
+
+.fitypo-maintenance {
+    margin-block-start: 2rem;
+    font-size: .9rem;
 }

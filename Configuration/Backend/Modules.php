@@ -11,7 +11,7 @@ return [
         'navigationComponent' => '@typo3/backend/tree/page-tree-element',
         'access' => 'admin',
         'path' => '/module/web/fitypo',
-        'iconIdentifier' => 'module-file',
+        'iconIdentifier' => 'module-fitypo',
         'labels' => 'LLL:EXT:fitypo/Resources/Private/Language/Module.xlf',
         'routes' => [
             '_default' => ['target' => MediaController::class . '::handle'],
