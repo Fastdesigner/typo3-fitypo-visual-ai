@@ -142,7 +142,8 @@ final readonly class MediaController
             $categories = ImageProgress::categories($context['references']);
         }
         $module = $this->templates->create($request);
-        $module->setTitle($access['vision'] ? 'fiTypo Visual AI' : 'fiTypo Media');
+        // Before activation the product is fiTypo Visual AI; only an active Media-only booking narrows the name.
+        $module->setTitle($setup || $access['vision'] ? 'fiTypo Visual AI' : 'fiTypo Media');
         $module->assignMultiple([
             'page' => $context,
             'setup' => $setup,
