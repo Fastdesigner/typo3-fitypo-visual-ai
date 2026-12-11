@@ -107,31 +107,36 @@ final readonly class ApiClient
         return is_file(self::tokenFile());
     }
 
-    public function activate(string $domain, #[\SensitiveParameter] string $code): bool
+    /** The code was ordered for one of the installation's hosts; a host without a code leaves the attempts untouched. */
+    public function activate(array $domains, #[\SensitiveParameter] string $code): bool
     {
         $key = (string)($GLOBALS['TYPO3_CONF_VARS']['SYS']['encryptionKey'] ?? '');
-        if ($domain === '' || $key === '' || !is_writable(dirname(self::tokenFile()))) {
+        if ($key === '' || !is_writable(dirname(self::tokenFile()))) {
             return false;
         }
-        try {
-            $response = $this->http->request(self::API . '/v1/sites/activation-code/redeem', 'POST', [
-                'headers' => ['Accept' => 'application/json'],
-                'json' => [
-                    'domain' => $domain,
-                    'code' => $code,
-                    'retry_key' => hash_hmac('sha256', 'fitypo-activation:' . $domain, $key),
-                ],
-                'http_errors' => false,
-                'allow_redirects' => false,
-                'connect_timeout' => 5,
-                'timeout' => 8,
-            ]);
-            $data = json_decode((string)$response->getBody(), true);
-        } catch (\Exception) {
-            return false;
+        foreach ($domains as $domain) {
+            try {
+                $response = $this->http->request(self::API . '/v1/sites/activation-code/redeem', 'POST', [
+                    'headers' => ['Accept' => 'application/json'],
+                    'json' => [
+                        'domain' => $domain,
+                        'code' => $code,
+                        'retry_key' => hash_hmac('sha256', 'fitypo-activation:' . $domain, $key),
+                    ],
+                    'http_errors' => false,
+                    'allow_redirects' => false,
+                    'connect_timeout' => 5,
+                    'timeout' => 8,
+                ]);
+                $data = json_decode((string)$response->getBody(), true);
+            } catch (\Exception) {
+                return false;
+            }
+            if ($response->getStatusCode() === 200 && is_string($data['installation_token'] ?? null)) {
+                return $this->connect($data['installation_token'], $domains);
+            }
         }
-        return $response->getStatusCode() === 200 && is_string($data['installation_token'] ?? null)
-            && $this->connect($data['installation_token'], [$domain]);
+        return false;
     }
 
     public function startAnalysis(string $key, int $reference, array $context, string $image): string

@@ -17,7 +17,7 @@
         <f:render partial="Controls/Pages" arguments="{_all}" />
         <section class="fitypo-onboarding__activation" aria-labelledby="fitypo-activation-title">
             <h2 class="fitypo-panel__title" id="fitypo-activation-title">fiTypo aktivieren</h2>
-            <p>Aktivierung für <strong>{domain}</strong></p>
+            <p>Aktivierung für <f:for each="{domains}" as="host" iteration="i"><strong>{host}</strong><f:if condition="!{i.isLast}"> und </f:if></f:for></p>
             <f:if condition="!{setupFailed}">
                 <f:switch expression="{status}">
                     <f:case value="inactive"><p role="status">Die Freischaltung steht noch aus.</p></f:case>

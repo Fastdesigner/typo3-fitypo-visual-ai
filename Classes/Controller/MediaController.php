@@ -66,7 +66,7 @@ final readonly class MediaController
             $pageId = $site ? ($setup ? $site->getRootPageId() : $this->media->firstImagePage($site)) : 0;
         }
         $site = $this->media->siteForSetup($pageId);
-        $domain = $site ? PageMedia::activationHost($site, $request->getUri()) : '';
+        $domains = $this->media->activationHosts($request->getUri());
         $context = $setup ? null : $this->media->context($pageId, $request->getUri());
         $url = $this->uri->buildUriFromRoute(self::ROUTE, ['id' => $selectedPageId]);
         $setupUrl = $this->uri->buildUriFromRoute(self::ROUTE, ['id' => $selectedPageId, 'setup' => 1]);
@@ -108,7 +108,7 @@ final readonly class MediaController
             } elseif ($action === 'connect' && $setup) {
                 $code = $body['activationCode'] ?? null;
                 $connected = is_string($code) && preg_match('/^[0-9]{6}$/D', $code)
-                    && $this->api->activate($domain, $code);
+                    && $this->api->activate($domains, $code);
                 if ($connected) {
                     // The first step queues the images and reports them, so fiCompress takes over at once.
                     $this->work->step($request->getUri());
@@ -148,7 +148,7 @@ final readonly class MediaController
             'setup' => $setup,
             'setupUrl' => (string)$setupUrl,
             'setupFailed' => $setupFailed,
-            'domain' => $domain,
+            'domains' => $domains,
             'testPages' => $this->scope->testPageDetails(),
             'selectedPage' => $selectedPage,
             'selectedTestPage' => $this->scope->isTestPage($selectedPageId),

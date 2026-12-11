@@ -54,6 +54,15 @@ final readonly class PageMedia
         return strtolower((string)(parse_url((string)($site->getConfiguration()['base'] ?? ''), PHP_URL_HOST) ?: $request->getHost()));
     }
 
+    /** Every host of the installation; one activation covers all of its sites. */
+    public function activationHosts(UriInterface $request): array
+    {
+        return array_values(array_unique(array_map(
+            static fn (Site $site): string => self::activationHost($site, $request),
+            array_values($this->sites->getAllSites()),
+        )));
+    }
+
     /** The page tree's explicit selection, never the setup domain's fallback root. */
     public function selectedPage(int $id, UriInterface $request): ?array
     {
