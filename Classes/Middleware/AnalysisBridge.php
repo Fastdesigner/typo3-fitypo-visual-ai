@@ -24,6 +24,11 @@ final readonly class AnalysisBridge implements MiddlewareInterface
         if (!in_array($path, ['/fitypo-media/mcp', '/webhook/ai-run'], true)) {
             return $handler->handle($request);
         }
+        return EndpointResponse::only($this->answer($request, $path));
+    }
+
+    private function answer(ServerRequestInterface $request, string $path): ResponseInterface
+    {
         if ($request->getMethod() !== 'POST') {
             return new JsonResponse(['error' => 'method_not_allowed'], 405);
         }
