@@ -21,7 +21,7 @@ final class ImageProgress
         // With fiTypo Media alone an image is done once fiCompress has handled it.
         $state = $vision ? match (true) {
             trim($reference['alt']) !== '' && ($renewing || in_array($analysisState, ['applied', 'skipped'], true)) => 'described',
-            !$reference['canAnalyse'] => 'unsupported',
+            !$reference['canAnalyse'] || $analysisState === 'unavailable' => 'unsupported',
             $analysisState === 'failed' && $analysis['failures'] >= Analysis::ATTEMPTS => 'failed',
             default => 'pending',
         } : match (true) {
