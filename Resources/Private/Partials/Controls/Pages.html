@@ -4,11 +4,15 @@
     <p><f:if condition="{testMode}"><f:then>Nur diese Seiten und ihre Übersetzungen.</f:then><f:else>Alle Seiten der Installation.</f:else></f:if></p>
     <div class="fitypo-controls__pages">
         <f:for each="{testPages}" as="testPage">
-            <form action="{returnUrl}" method="post">
+            <form class="fitypo-controls__chip" action="{returnUrl}" method="post">
                 <input type="hidden" name="formToken" value="{formToken}">
                 <input type="hidden" name="testPageId" value="{testPage.id}">
-                <button class="btn fitypo-controls__chip" name="action" value="test-page-remove" type="submit"
-                        aria-label="{testPage.title} aus Testseiten entfernen">{testPage.title} <span aria-hidden="true">×</span></button>
+                <f:if condition="{setup}">
+                    <f:then><span class="fitypo-controls__page">{testPage.title}</span></f:then>
+                    <f:else><f:be.link class="fitypo-controls__page" route="web_fitypo" parameters="{id: testPage.id}" aria="{current: '{f:if(condition: \'{testPage.id} == {page.id}\', then: \'page\', else: \'false\')}'}">{testPage.title}</f:be.link></f:else>
+                </f:if>
+                <button class="btn" name="action" value="test-page-remove" type="submit"
+                        aria-label="{testPage.title} aus Testseiten entfernen"><span aria-hidden="true">×</span></button>
             </form>
         </f:for>
         <f:if condition="{selectedPage}">

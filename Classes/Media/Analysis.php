@@ -124,7 +124,7 @@ TEXT;
             'UPDATE ' . self::TABLE . ' SET state = ?, context_json = NULL WHERE state = ? AND changed_at < ? AND ' . $this->jobScope(),
             ['failed', 'running', time() - 1800],
         );
-        for ($started = 0; $started < $limit; $started++) {
+        for ($started = 0; $started < $limit;) {
             $job = $db->executeQuery('SELECT * FROM ' . self::TABLE . ' WHERE state = ? AND '
                 . $this->jobScope()
                 . ' ORDER BY uid LIMIT 1', ['queued'])->fetchAssociative();
@@ -132,13 +132,16 @@ TEXT;
                 return;
             }
             if ($db->update(self::TABLE, ['state' => 'running', 'changed_at' => time()], ['uid' => $job['uid'], 'state' => 'queued']) === 1) {
-                $this->start($db, $job);
+                // An image that cannot be sent gives its place to the next one; only a started run calls back.
+                $started += (int)$this->start($db, $job);
             }
         }
     }
 
-    private function start(Connection $db, array $job): void
+    /** False when the image itself cannot be sent, so nothing was asked of the API. */
+    private function start(Connection $db, array $job): bool
     {
+        $sent = false;
         try {
             $context = json_decode((string)$job['context_json'], true, 16, JSON_THROW_ON_ERROR);
             $file = $this->files->getFileReferenceObject((int)$job['reference_uid'])->getOriginalFile();
@@ -149,12 +152,14 @@ TEXT;
             if (strlen($image) > 5_000_000) {
                 throw new RuntimeException('Image too large.');
             }
+            $sent = true;
             $run = $this->api->startAnalysis($job['request_key'], (int)$job['reference_uid'], $context, 'data:' . $file->getMimeType() . ';base64,' . base64_encode($image));
             $db->update(self::TABLE, ['run_id' => $run], ['uid' => $job['uid']]);
         } catch (\Exception $error) {
             error_log(sprintf('fiTypo analysis job %d failed (%d).', $job['uid'], $error->getCode()));
             $db->update(self::TABLE, ['state' => 'failed', 'changed_at' => time(), 'context_json' => null], ['uid' => $job['uid'], 'state' => 'running']);
         }
+        return $sent;
     }
 
     public function isRunning(string $key): bool
