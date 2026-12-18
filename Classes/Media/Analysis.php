@@ -231,7 +231,9 @@ TEXT;
                 $current = null;
             }
             if ($current !== (string)$job['source_alt']) {
-                $db->update(self::TABLE, ['state' => 'skipped', 'changed_at' => time()], ['uid' => $job['uid'], 'state' => 'ready']);
+                // A parallel callback may have written this very text already; as applied, the reset can undo it.
+                $state = $current === (string)$job['result_text'] ? 'applied' : 'skipped';
+                $db->update(self::TABLE, ['state' => $state, 'changed_at' => time()], ['uid' => $job['uid'], 'state' => 'ready']);
                 continue;
             }
             if (Records::write(['sys_file_reference' => [(int)$job['reference_uid'] => ['alternative' => $job['result_text']]]]) === null) {
