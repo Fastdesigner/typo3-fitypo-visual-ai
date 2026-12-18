@@ -185,7 +185,7 @@ final readonly class PageMedia
                 $query->expr()->eq('r.tablenames', $query->createNamedParameter('tt_content')),
             )
             ->orderBy('c.sorting')->addOrderBy('r.sorting_foreign')->addOrderBy('r.uid')
-            ->setMaxResults(100)->executeQuery()->fetchAllAssociative();
+            ->executeQuery()->fetchAllAssociative();
         $references = [];
         foreach ($rows as $row) {
             try {

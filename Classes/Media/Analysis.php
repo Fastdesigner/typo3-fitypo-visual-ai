@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Fastdesign\FitypoMedia\Media;
 
-use RuntimeException;
+use Psr\Http\Message\UriInterface;
 use TYPO3\CMS\Core\Database\Connection;
 use TYPO3\CMS\Core\Database\ConnectionPool;
 use TYPO3\CMS\Core\Resource\File;
@@ -26,10 +26,10 @@ TEXT;
 
     /** Attempts per reference before an image counts as not describable. */
     public const ATTEMPTS = 3;
-    /** New AI texts per calendar day and installation; file sizes have no such limit. */
-    public const DAILY = 10;
+    /** Batch completion can take 24 hours; allow another full day for delivery. */
+    private const RUNNING_TTL = 48 * 3600;
 
-    public function __construct(private ConnectionPool $database, private ResourceFactory $files, private ApiClient $api, private Tagging $tagging, private Scope $scope) {}
+    public function __construct(private ConnectionPool $database, private ResourceFactory $files, private ApiClient $api, private Tagging $tagging, private Scope $scope, private PageMedia $media, private Statistics $statistics) {}
 
     /**
      * Queues every supported reference of the page that has no job yet, may retry, or whose
@@ -70,13 +70,20 @@ TEXT;
 
     private function queue(array $page, array $reference): void
     {
-        $context = self::context($page, $reference);
-        $this->db()->insert(self::TABLE, [
-            'page_uid' => $page['id'], 'request_key' => bin2hex(random_bytes(24)),
-            'reference_uid' => $reference['id'], 'source_alt' => $reference['alt'],
-            'context_json' => json_encode($context, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
-            'changed_at' => time(),
-        ]);
+        $this->db()->transactional(function () use ($page, $reference): void {
+            $this->db()->executeQuery('SELECT uid FROM sys_file_reference WHERE uid = ? FOR UPDATE', [$reference['id']])->fetchOne();
+            $state = $this->db()->executeQuery('SELECT state FROM ' . self::TABLE . ' WHERE reference_uid = ? ORDER BY uid DESC LIMIT 1', [$reference['id']])->fetchOne();
+            if (in_array($state, ['queued', 'running', 'ready'], true)) {
+                return;
+            }
+            $context = self::context($page, $reference);
+            $this->db()->insert(self::TABLE, [
+                'page_uid' => $page['id'], 'request_key' => bin2hex(random_bytes(24)),
+                'reference_uid' => $reference['id'], 'source_alt' => $reference['alt'],
+                'context_json' => json_encode($context, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
+                'changed_at' => time(),
+            ]);
+        });
     }
 
     /**
@@ -114,72 +121,81 @@ TEXT;
 
     public static function supports(File $file): bool
     {
-        return !$file->isMissing() && $file->getSize() <= 5_000_000
-            && in_array($file->getMimeType(), ['image/jpeg', 'image/png', 'image/webp'], true);
+        return !$file->isMissing() && in_array($file->getMimeType(), AnalysisImage::MIMES, true);
     }
 
-    /** How many analyses may still start today; every job touched today counts, however it ended. */
-    private function allowance(): int
+    /** Claim each reference under its row lock; concurrent pulls cannot order it twice. */
+    public function pull(int $limit, UriInterface $request): array
     {
-        return max(0, self::DAILY - (int)$this->db()->executeQuery(
-            'SELECT COUNT(*) FROM ' . self::TABLE . ' WHERE state <> ? AND changed_at >= ?', ['queued', strtotime('today')],
-        )->fetchOne());
-    }
-
-    /** Whether today's allowance exceeds the waiting jobs, so a job is queued with the page's current context. */
-    public function hasRoom(): bool
-    {
-        $allowance = $this->allowance();
-        return $allowance > 0 && $allowance > (int)$this->db()->executeQuery(
-            'SELECT COUNT(*) FROM ' . self::TABLE . ' WHERE state = ? AND ' . $this->jobScope(), ['queued'],
-        )->fetchOne();
-    }
-
-    /** Starts up to $limit queued analyses within today's allowance. */
-    public function work(int $limit): void
-    {
-        $db = $this->db();
-        $db->executeStatement(
-            'UPDATE ' . self::TABLE . ' SET state = ?, context_json = NULL WHERE state = ? AND changed_at < ? AND ' . $this->jobScope(),
-            ['failed', 'running', time() - 1800],
-        );
-        $limit = min($limit, $this->allowance());
-        for ($started = 0; $started < $limit;) {
-            $job = $db->executeQuery('SELECT * FROM ' . self::TABLE . ' WHERE state = ? AND '
-                . $this->jobScope()
-                . ' ORDER BY uid LIMIT 1', ['queued'])->fetchAssociative();
-            if (!$job) {
-                return;
+        $this->recover();
+        $runs = [];
+        $deadline = microtime(true) + 35;
+        foreach ($this->statistics->openPages() as $pageId) {
+            if (count($runs) >= $limit || microtime(true) >= $deadline) {
+                break;
             }
-            if ($db->update(self::TABLE, ['state' => 'running', 'changed_at' => time()], ['uid' => $job['uid'], 'state' => 'queued']) === 1) {
-                // An image that cannot be sent gives its place to the next one; only a started run calls back.
-                $started += (int)$this->start($db, $job);
+            $page = $this->media->context($pageId, $request);
+            foreach ($page['references'] ?? [] as $reference) {
+                if (count($runs) >= $limit || microtime(true) >= $deadline) {
+                    break 2;
+                }
+                if (!$reference['canAnalyse']) {
+                    continue;
+                }
+                $demand = $this->db()->transactional(function () use ($page, $reference): ?array {
+                    $db = $this->db();
+                    $db->executeQuery('SELECT uid FROM sys_file_reference WHERE uid = ? FOR UPDATE', [$reference['id']])->fetchOne();
+                    $this->ensure(array_replace($page, ['references' => [$reference]]));
+                    $job = $db->executeQuery('SELECT * FROM ' . self::TABLE . ' WHERE reference_uid = ? ORDER BY uid DESC LIMIT 1', [$reference['id']])->fetchAssociative();
+                    if (!$job || $job['state'] !== 'queued') {
+                        return null;
+                    }
+                    try {
+                        // Older queued jobs also use the context and alt text at collection time.
+                        $context = self::context($page, $reference);
+                        $demand = $this->demand($job, $context);
+                        $db->update(self::TABLE, [
+                            'state' => 'running', 'changed_at' => time(), 'source_alt' => $reference['alt'],
+                            'context_json' => json_encode($context, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
+                        ], ['uid' => $job['uid'], 'state' => 'queued']);
+                        return $demand;
+                    } catch (\Throwable $error) {
+                        error_log(sprintf('fiTypo cannot prepare analysis job %d (%d).', $job['uid'], $error->getCode()));
+                        $db->update(self::TABLE, ['state' => 'unavailable', 'changed_at' => time()], ['uid' => $job['uid']]);
+                        return null;
+                    }
+                });
+                if ($demand !== null) {
+                    $runs[] = $demand;
+                }
             }
         }
+        return ['runs' => $runs, 'open' => $this->statistics->analysisCounts()['open']];
     }
 
-    /** False when the image itself cannot be sent, so nothing was asked of the API. */
-    private function start(Connection $db, array $job): bool
+    private function demand(array $job, array $context): array
     {
-        $sent = false;
-        try {
-            $context = json_decode((string)$job['context_json'], true, 16, JSON_THROW_ON_ERROR);
-            $file = $this->files->getFileReferenceObject((int)$job['reference_uid'])->getOriginalFile();
-            if (!self::supports($file)) {
-                throw new RuntimeException('Image cannot be sent for analysis.');
+        $file = $this->files->getFileReferenceObject((int)$job['reference_uid'])->getOriginalFile();
+        return $this->api->analysisDemand($job['request_key'], (int)$job['reference_uid'], $context,
+            AnalysisImage::dataUrl($file), $file->getMimeType() === 'image/svg+xml');
+    }
+
+    /** A lost pull response is resubmitted with the SAME id, without consuming a failed attempt. */
+    private function recover(): void
+    {
+        $jobs = $this->db()->executeQuery('SELECT * FROM ' . self::TABLE . ' WHERE state = ? AND changed_at < ? AND '
+            . $this->jobScope() . ' ORDER BY uid LIMIT 1', ['running', time() - self::RUNNING_TTL])->fetchAllAssociative();
+        foreach ($jobs as $job) {
+            // Claim recovery before making the request; another worker must not submit it concurrently.
+            if ($this->db()->update(self::TABLE, ['changed_at' => time()], ['uid' => $job['uid'], 'state' => 'running', 'changed_at' => $job['changed_at']]) !== 1) {
+                continue;
             }
-            $image = $file->getContents();
-            if (strlen($image) > 5_000_000) {
-                throw new RuntimeException('Image too large.');
+            try {
+                $this->api->retryAnalysis($this->demand($job, json_decode((string)$job['context_json'], true, 16, JSON_THROW_ON_ERROR)));
+            } catch (\Throwable $error) {
+                error_log(sprintf('fiTypo analysis recovery %d failed (%d).', $job['uid'], $error->getCode()));
             }
-            $sent = true;
-            $run = $this->api->startAnalysis($job['request_key'], (int)$job['reference_uid'], $context, 'data:' . $file->getMimeType() . ';base64,' . base64_encode($image));
-            $db->update(self::TABLE, ['run_id' => $run], ['uid' => $job['uid']]);
-        } catch (\Exception $error) {
-            error_log(sprintf('fiTypo analysis job %d failed (%d).', $job['uid'], $error->getCode()));
-            $db->update(self::TABLE, ['state' => 'failed', 'changed_at' => time(), 'context_json' => null], ['uid' => $job['uid'], 'state' => 'running']);
         }
-        return $sent;
     }
 
     public function isRunning(string $key): bool

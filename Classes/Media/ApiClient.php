@@ -139,33 +139,41 @@ final readonly class ApiClient
         return false;
     }
 
-    public function startAnalysis(string $key, int $reference, array $context, string $image): string
+    /** The same demand is returned on pull and resubmitted with its original id after a lost response. */
+    public function analysisDemand(string $key, int $reference, array $context, string $image, bool $svg = false): array
     {
-        // The analysis endpoints answer at the host root, also for a site below a path.
         $site = parse_url((string)$context['site']);
         if (($site['scheme'] ?? '') !== 'https' || ($site['host'] ?? '') === '') {
             throw new RuntimeException('The site must be served over HTTPS.');
         }
         $base = 'https://' . $site['host'] . (isset($site['port']) ? ':' . $site['port'] : '');
         $endpoint = $this->endpoint($site['host'], $base);
-        [$status, $data] = $this->request('POST', '/v1/ai/runs', [
-            'timeout' => 15,
-            'json' => [
-                'task' => 'vision', 'service' => 'vision', 'id' => $key,
-                'mcp' => ['url' => $endpoint . '/fitypo-media/mcp', 'headers' => ['Authorization' => 'Bearer ' . $key . '.' . $this->analysisProof($key)]],
-                'callback' => $endpoint . '/webhook/ai-run',
-                'data' => ['variables' => ['id' => $reference, 'site_url' => $base]],
-                'options' => ['immediate' => true, 'store' => false],
-                'input' => [['role' => 'user', 'content' => [
-                    ['type' => 'input_image', 'image_url' => $image],
-                    ['type' => 'input_text', 'text' => Analysis::GUIDANCE . "\n\n" . json_encode(array_diff_key($context, ['guidance' => true]), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)],
-                ]]],
-            ],
-        ]);
-        if ($status !== 202 || !preg_match('/^run_[a-f0-9]{24}$/D', $data['run'] ?? '')) {
-            throw new RuntimeException('Unable to start analysis.', $status);
+        $hint = $svg ? "\nFor a logo, name the logo and the brand. The grey background is not part of the image." : '';
+        return [
+            'task' => 'vision', 'service' => 'vision', 'id' => $key,
+            'mcp' => ['url' => $endpoint . '/fitypo-media/mcp', 'headers' => ['Authorization' => 'Bearer ' . $key . '.' . $this->analysisProof($key)]],
+            'callback' => $endpoint . '/webhook/ai-run',
+            'data' => ['variables' => ['id' => $reference, 'site_url' => $base]],
+            'options' => ['store' => false],
+            'input' => [['role' => 'user', 'content' => [
+                ['type' => 'input_image', 'image_url' => $image],
+                ['type' => 'input_text', 'text' => Analysis::GUIDANCE . $hint . "\n\n" . json_encode(array_diff_key($context, ['guidance' => true]), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)],
+            ]]],
+        ];
+    }
+
+    public function retryAnalysis(array $demand): void
+    {
+        [$status] = $this->request('POST', '/v1/ai/runs', ['timeout' => 5, 'json' => $demand]);
+        if ($status !== 202) {
+            throw new RuntimeException('Unable to resubmit analysis.', $status);
         }
-        return $data['run'];
+    }
+
+    public function workUrl(): string
+    {
+        $domains = $this->registry->get('fitypo', 'access', [])['domains'] ?? [];
+        return $domains === [] ? '' : 'https://' . $domains[0] . '/webhook/ai-work';
     }
 
     /**

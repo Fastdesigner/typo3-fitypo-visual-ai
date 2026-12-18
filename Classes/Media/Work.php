@@ -8,14 +8,12 @@ use Psr\Http\Message\UriInterface;
 
 /**
  * The site's work without a cron job. fiCompress looks in regularly through fiCRM, and each
- * finished AI text calls back; both carry the work forward. Activation starts it.
+ * finished AI text calls back. The API pulls new analyses independently. Activation starts it.
  */
 final readonly class Work
 {
     /** New file-size jobs per contact, so a large site is taken on gradually. */
     public const QUEUE_LIMIT = 40;
-    /** Analyses started per contact; each finished one starts the next. */
-    private const STARTS = 2;
 
     public function __construct(
         private Analysis $analysis,
@@ -35,32 +33,18 @@ final readonly class Work
         }
         $this->analysis->applyReady();
         $queued = 0;
-        // The AI texts follow their daily allowance and never hold back the file sizes.
-        $describe = $access['vision'] && $this->analysis->hasRoom();
         foreach ($this->media->imagePages() as $pageId) {
             $page = $this->media->context($pageId, $request);
             if ($page) {
                 $queued += $this->compression->ensure($page);
-                if ($describe && $this->analysis->ensure($page) > 0) {
-                    $describe = $this->analysis->hasRoom();
+                if ($access['vision']) {
+                    $this->analysis->ensure($page);
                 }
             }
             if ($queued >= self::QUEUE_LIMIT) {
                 break;
             }
         }
-        if ($access['vision']) {
-            $this->analysis->work(self::STARTS);
-        }
-        $this->heartbeat->report();
-    }
-
-    /** After a finished AI text: write it and start the next queued one. */
-    public function continueAnalysis(): void
-    {
-        if ($this->api->hasActiveAccess()) {
-            $this->analysis->applyReady();
-            $this->analysis->work(1);
-        }
+        $this->heartbeat->report($access);
     }
 }

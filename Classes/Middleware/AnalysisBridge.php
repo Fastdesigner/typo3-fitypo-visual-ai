@@ -6,7 +6,6 @@ namespace Fastdesign\FitypoMedia\Middleware;
 
 use Fastdesign\FitypoMedia\Media\Analysis;
 use Fastdesign\FitypoMedia\Media\ApiClient;
-use Fastdesign\FitypoMedia\Media\Work;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Server\MiddlewareInterface;
@@ -16,12 +15,12 @@ use TYPO3\CMS\Core\Http\Response;
 
 final readonly class AnalysisBridge implements MiddlewareInterface
 {
-    public function __construct(private Analysis $analysis, private ApiClient $api, private Work $work) {}
+    public function __construct(private Analysis $analysis, private ApiClient $api) {}
 
     public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
     {
         $path = $request->getUri()->getPath();
-        if (!in_array($path, ['/fitypo-media/mcp', '/webhook/ai-run'], true)) {
+        if (!in_array($path, ['/fitypo-media/mcp', '/webhook/ai-run', '/webhook/ai-work'], true)) {
             return $handler->handle($request);
         }
         return EndpointResponse::only($this->answer($request, $path));
@@ -38,18 +37,33 @@ final readonly class AnalysisBridge implements MiddlewareInterface
         }
         $payload = json_decode($body, true, 32);
         if (!is_array($payload)) {
-            return new JsonResponse(['error' => 'invalid_json'], 400);
+            return new JsonResponse(['error' => 'invalid_json'], $path === '/webhook/ai-work' ? 422 : 400);
         }
-        if ($path === '/webhook/ai-run') {
+        if (in_array($path, ['/webhook/ai-run', '/webhook/ai-work'], true)) {
             if (!$this->api->verifyCallback($request->getHeaderLine('X-FiCMS-Time'), $body, $request->getHeaderLine('X-FiCMS-Signature'))) {
                 return new JsonResponse(['error' => 'unauthorized'], 401);
+            }
+            if ($path === '/webhook/ai-work') {
+                if (!is_string($payload['task'] ?? null) || $payload['task'] === '' || !is_int($payload['limit'] ?? null) || $payload['limit'] < 1 || $payload['limit'] > 10) {
+                    return new JsonResponse(['error' => 'invalid_body'], 422);
+                }
+                if ($payload['task'] !== 'vision') {
+                    return new JsonResponse(['runs' => [], 'open' => 0]);
+                }
+                $access = $this->api->access();
+                $this->api->rememberAccess($access);
+                if ($access['status'] !== 'active' || !$access['vision']) {
+                    return new JsonResponse(['runs' => [], 'open' => 0]);
+                }
+                $this->analysis->applyReady();
+                return new JsonResponse($this->analysis->pull($payload['limit'], $request->getUri()));
             }
             $key = $payload['task_id'] ?? '';
             $status = $payload['status'] ?? '';
             if (is_string($key) && preg_match('/^[a-f0-9]{48}$/D', $key) && is_string($status)) {
                 $this->analysis->finished($key, $status);
-                if (in_array($status, ['completed', 'failed', 'cancelled'], true)) {
-                    $this->work->continueAnalysis();
+                if ($this->api->hasActiveAccess()) {
+                    $this->analysis->applyReady();
                 }
             }
             return new Response(null, 204);

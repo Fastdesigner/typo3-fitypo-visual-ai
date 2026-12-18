@@ -14,7 +14,7 @@ use TYPO3\CMS\Core\Database\ConnectionPool;
 final readonly class Statistics
 {
     /** Image references in visible content elements, as the worker processes them. */
-    private const VISIBLE = 'SELECT r.uid, r.uid_local, r.alternative, f.mime_type, f.size FROM sys_file_reference r'
+    private const VISIBLE = 'SELECT r.uid, r.uid_local, r.alternative, c.pid, f.mime_type, f.size FROM sys_file_reference r'
         . ' JOIN tt_content c ON c.uid = r.uid_foreign JOIN sys_file f ON f.uid = r.uid_local'
         . " WHERE r.tablenames = 'tt_content' AND r.deleted = 0 AND r.hidden = 0 AND c.deleted = 0 AND c.hidden = 0"
         . " AND f.mime_type LIKE 'image/%'";
@@ -25,24 +25,7 @@ final readonly class Statistics
     {
         $db = $this->database->getConnectionForTable('sys_file_reference');
         $visible = self::VISIBLE . ' AND ' . $this->scope->pageCondition('c.pid');
-        $total = (int)$db->executeQuery('SELECT COUNT(*) FROM (' . $visible . ') v')->fetchOne();
-        // Same rule as ImageProgress: a renewed AI text keeps the image described meanwhile.
-        $isDescribed = "v.alternative <> '' AND (COALESCE(a.state, '') IN ('applied', 'skipped')"
-            . " OR EXISTS (SELECT 1 FROM tx_fitypo_analysis e WHERE e.reference_uid = v.uid AND e.state = 'applied'))";
-        $described = (int)$db->executeQuery(
-            'SELECT COUNT(*) FROM (' . $visible . ') v JOIN tx_fitypo_analysis a'
-            . ' ON a.uid = (SELECT MAX(uid) FROM tx_fitypo_analysis WHERE reference_uid = v.uid)'
-            . ' WHERE ' . $isDescribed,
-        )->fetchOne();
-        // Same rules as Analysis::supports() and Analysis::ATTEMPTS.
-        $unavailable = (int)$db->executeQuery(
-            'SELECT COUNT(*) FROM (' . $visible . ') v LEFT JOIN tx_fitypo_analysis a'
-            . ' ON a.uid = (SELECT MAX(uid) FROM tx_fitypo_analysis WHERE reference_uid = v.uid)'
-            . " WHERE (v.mime_type NOT IN ('image/jpeg', 'image/png', 'image/webp') OR v.size > 5000000"
-            . " OR (a.state = 'failed' AND (SELECT COUNT(*) FROM tx_fitypo_analysis f WHERE f.reference_uid = v.uid AND f.state = 'failed') >= ?))"
-            . ' AND NOT (' . $isDescribed . ')',
-            [Analysis::ATTEMPTS],
-        )->fetchOne();
+        ['total' => $total, 'described' => $described, 'unavailable' => $unavailable] = $this->analysisCounts();
         // First time the AI text was written to each visible reference.
         $descriptions = $db->executeQuery(
             'SELECT MIN(a.changed_at) FROM tx_fitypo_analysis a JOIN (' . $visible . ') v ON v.uid = a.reference_uid'
@@ -79,6 +62,51 @@ final readonly class Statistics
             'saving' => $source > 0 ? (int)round(100 * $saved / $source) : 0,
             'days' => self::days(array_map(static fn ($time): array => [(int)$time, 1], $descriptions), $savings),
         ];
+    }
+
+    /** Cheap reference counts shared by the module, heartbeat and pull response; no page context is loaded. */
+    public function analysisCounts(): array
+    {
+        $db = $this->database->getConnectionForTable('sys_file_reference');
+        $visible = self::VISIBLE . ' AND ' . $this->scope->pageCondition('c.pid');
+        $total = (int)$db->executeQuery('SELECT COUNT(*) FROM (' . $visible . ') v')->fetchOne();
+        // Same rule as ImageProgress: a renewed AI text keeps the image described meanwhile.
+        $isDescribed = "v.alternative <> '' AND (COALESCE(a.state, '') IN ('applied', 'skipped')"
+            . " OR EXISTS (SELECT 1 FROM tx_fitypo_analysis e WHERE e.reference_uid = v.uid AND e.state = 'applied'))";
+        $described = (int)$db->executeQuery(
+            'SELECT COUNT(*) FROM (' . $visible . ') v JOIN tx_fitypo_analysis a'
+            . ' ON a.uid = (SELECT MAX(uid) FROM tx_fitypo_analysis WHERE reference_uid = v.uid)'
+            . ' WHERE ' . $isDescribed,
+        )->fetchOne();
+        $unavailable = (int)$db->executeQuery(
+            'SELECT COUNT(*) FROM (' . $visible . ') v LEFT JOIN tx_fitypo_analysis a'
+            . ' ON a.uid = (SELECT MAX(uid) FROM tx_fitypo_analysis WHERE reference_uid = v.uid)'
+            . " WHERE (NOT (" . AnalysisImage::sqlSupports('v.mime_type') . ") OR a.state = 'unavailable'"
+            . " OR (a.state = 'failed' AND (SELECT COUNT(*) FROM tx_fitypo_analysis f WHERE f.reference_uid = v.uid AND f.state = 'failed') >= ?))"
+            . ' AND NOT (' . $isDescribed . ')',
+            [Analysis::ATTEMPTS],
+        )->fetchOne();
+        $pending = max(0, $total - $described - $unavailable);
+        $open = (int)$db->executeQuery('SELECT COUNT(*) ' . $this->open(), [Analysis::ATTEMPTS])->fetchOne();
+        return compact('total', 'described', 'unavailable', 'pending', 'open');
+    }
+
+    /** Pages with an image whose AI text can be ordered now, in the worker's order. */
+    public function openPages(): array
+    {
+        return array_map('intval', $this->database->getConnectionForTable('sys_file_reference')->executeQuery(
+            'SELECT DISTINCT v.pid ' . $this->open() . ' ORDER BY v.pid', [Analysis::ATTEMPTS],
+        )->fetchFirstColumn());
+    }
+
+    /** Same rules as Analysis::ensure(); its one parameter is Analysis::ATTEMPTS. */
+    private function open(): string
+    {
+        return 'FROM (' . self::VISIBLE . ' AND ' . $this->scope->pageCondition('c.pid') . ') v LEFT JOIN tx_fitypo_analysis a'
+            . ' ON a.uid = (SELECT MAX(uid) FROM tx_fitypo_analysis WHERE reference_uid = v.uid)'
+            . ' WHERE ' . AnalysisImage::sqlSupports('v.mime_type')
+            . " AND (a.uid IS NULL OR a.state = 'queued' OR (a.state = 'skipped' AND v.alternative = '')"
+            . " OR (a.state = 'failed' AND (SELECT COUNT(*) FROM tx_fitypo_analysis f WHERE f.reference_uid = v.uid AND f.state = 'failed') < ?))";
     }
 
     /** Running totals per calendar day from the first completion until today. */

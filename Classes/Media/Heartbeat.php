@@ -12,12 +12,22 @@ namespace Fastdesign\FitypoMedia\Media;
  */
 final readonly class Heartbeat
 {
-    public function __construct(private Compression $compression, private ApiClient $api) {}
+    public function __construct(private Compression $compression, private ApiClient $api, private Statistics $statistics) {}
 
-    public function report(): void
+    public function report(?array $access = null): void
     {
-        $this->api->heartbeat(['metering' => ['v' => 1, 'data' => ['media' => [
+        $contributions = ['metering' => ['v' => 1, 'data' => ['media' => [
             'unit' => 'image', 'wake' => true, 'done' => $this->compression->done(), 'demand' => $this->compression->demand(),
-        ]]]]);
+        ]]]];
+        $access ??= $this->api->access();
+        $this->api->rememberAccess($access);
+        if ($access['status'] === 'active' && $access['vision'] && ($url = $this->api->workUrl()) !== '') {
+            // Renewals keep counting as described in the view but must still wake the API.
+            $counts = $this->statistics->analysisCounts();
+            $contributions['ai_work'] = ['v' => 1, 'data' => [
+                'url' => $url, 'tasks' => ['vision' => ['open' => max($counts['pending'], $counts['open'])]],
+            ], 'checkpoint' => null];
+        }
+        $this->api->heartbeat($contributions);
     }
 }
