@@ -21,7 +21,7 @@ final readonly class ApiClient
             $this->registry->remove('fitypo', 'access');
             return;
         }
-        $this->registry->set('fitypo', 'access', ['status' => $access['status'], 'checked_at' => time()]);
+        $this->registry->set('fitypo', 'access', ['status' => $access['status'], 'checked_at' => time(), 'domains' => $access['domains'] ?? []]);
     }
 
     /** The frontend only reads the worker's last access check; it never contacts the API. */
@@ -36,7 +36,7 @@ final readonly class ApiClient
      * The booked product as the API resolves it: fiTypo Media optimises images, fiTypo Visual AI
      * includes Media and adds alt texts.
      *
-     * @return array{status: string, vision: bool}
+     * @return array{status: string, vision: bool, domains?: string[]}
      */
     public function access(): array
     {
@@ -55,7 +55,7 @@ final readonly class ApiClient
             return ['status' => 'unavailable', 'vision' => false];
         }
         return ['status' => !empty($data['services']['media']['active']) ? 'active' : 'inactive',
-            'vision' => !empty($data['services']['vision']['active'])];
+            'vision' => !empty($data['services']['vision']['active']), 'domains' => array_values(array_filter((array)($data['domains'] ?? []), 'is_string'))];
     }
 
     public function connect(#[\SensitiveParameter] string $token, array $siteHosts): bool
@@ -147,12 +147,13 @@ final readonly class ApiClient
             throw new RuntimeException('The site must be served over HTTPS.');
         }
         $base = 'https://' . $site['host'] . (isset($site['port']) ? ':' . $site['port'] : '');
+        $endpoint = $this->endpoint($site['host'], $base);
         [$status, $data] = $this->request('POST', '/v1/ai/runs', [
             'timeout' => 15,
             'json' => [
                 'task' => 'vision', 'service' => 'vision', 'id' => $key,
-                'mcp' => ['url' => $base . '/fitypo-media/mcp', 'headers' => ['Authorization' => 'Bearer ' . $key . '.' . $this->analysisProof($key)]],
-                'callback' => $base . '/webhook/ai-run',
+                'mcp' => ['url' => $endpoint . '/fitypo-media/mcp', 'headers' => ['Authorization' => 'Bearer ' . $key . '.' . $this->analysisProof($key)]],
+                'callback' => $endpoint . '/webhook/ai-run',
                 'data' => ['variables' => ['id' => $reference, 'site_url' => $base]],
                 'options' => ['immediate' => true, 'store' => false],
                 'input' => [['role' => 'user', 'content' => [
@@ -165,6 +166,16 @@ final readonly class ApiClient
             throw new RuntimeException('Unable to start analysis.', $status);
         }
         return $data['run'];
+    }
+
+    /**
+     * The API answers only to the activated domain. Every host of the installation reaches the same
+     * endpoints, so pages of its other sites are analysed through the activated one.
+     */
+    private function endpoint(string $host, string $base): string
+    {
+        $activated = $this->registry->get('fitypo', 'access', [])['domains'] ?? [];
+        return $activated === [] || in_array($host, $activated, true) ? $base : 'https://' . $activated[0];
     }
 
     public function analysisProof(string $key): string

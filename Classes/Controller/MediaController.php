@@ -64,6 +64,10 @@ final readonly class MediaController
         if ($pageId === 0) {
             $site = $this->media->siteForSetup(0);
             $pageId = $site ? ($setup ? $site->getRootPageId() : $this->media->firstImagePage($site)) : 0;
+            if (!$setup && $this->scope->isTestMode()) {
+                // Without a selection the view shows where fiTypo works, which may be in another site.
+                $pageId = $this->media->imagePages()[0] ?? $pageId;
+            }
         }
         $site = $this->media->siteForSetup($pageId);
         $domains = $this->media->activationHosts($request->getUri());
