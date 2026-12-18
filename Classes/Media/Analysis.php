@@ -26,6 +26,8 @@ TEXT;
 
     /** Attempts per reference before an image counts as not describable. */
     public const ATTEMPTS = 3;
+    /** New AI texts per calendar day and installation; file sizes have no such limit. */
+    public const DAILY = 10;
 
     public function __construct(private ConnectionPool $database, private ResourceFactory $files, private ApiClient $api, private Tagging $tagging, private Scope $scope) {}
 
@@ -116,7 +118,24 @@ TEXT;
             && in_array($file->getMimeType(), ['image/jpeg', 'image/png', 'image/webp'], true);
     }
 
-    /** Starts up to $limit queued analyses. */
+    /** How many analyses may still start today; every job touched today counts, however it ended. */
+    private function allowance(): int
+    {
+        return max(0, self::DAILY - (int)$this->db()->executeQuery(
+            'SELECT COUNT(*) FROM ' . self::TABLE . ' WHERE state <> ? AND changed_at >= ?', ['queued', strtotime('today')],
+        )->fetchOne());
+    }
+
+    /** Whether today's allowance exceeds the waiting jobs, so a job is queued with the page's current context. */
+    public function hasRoom(): bool
+    {
+        $allowance = $this->allowance();
+        return $allowance > 0 && $allowance > (int)$this->db()->executeQuery(
+            'SELECT COUNT(*) FROM ' . self::TABLE . ' WHERE state = ? AND ' . $this->jobScope(), ['queued'],
+        )->fetchOne();
+    }
+
+    /** Starts up to $limit queued analyses within today's allowance. */
     public function work(int $limit): void
     {
         $db = $this->db();
@@ -124,6 +143,7 @@ TEXT;
             'UPDATE ' . self::TABLE . ' SET state = ?, context_json = NULL WHERE state = ? AND changed_at < ? AND ' . $this->jobScope(),
             ['failed', 'running', time() - 1800],
         );
+        $limit = min($limit, $this->allowance());
         for ($started = 0; $started < $limit;) {
             $job = $db->executeQuery('SELECT * FROM ' . self::TABLE . ' WHERE state = ? AND '
                 . $this->jobScope()
