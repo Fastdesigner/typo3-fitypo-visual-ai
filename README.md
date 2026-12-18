@@ -16,7 +16,7 @@ After activation the plugin works on its own and needs no cron job on the web se
 
 The optional **fiTypo** TYPO3 site set (`fastdesign/fitypo-media`) exposes the company name and description in the site's settings. Otherwise the plugin uses the configured website title and the root page's description.
 
-The host must serve `/fitypo-media/mcp`, `/webhook/ai-run`, `/mcp.php` and `/api/compress` through TYPO3. The first is protected by a per-job bearer and supplies only the media skill and a reply tool. The second acknowledges signed API completion reports; the last two serve the fiCompress runner.
+The host must serve `/fitypo-media/mcp`, `/webhook/ai-run`, `/mcp.php` and `/api/compress` through TYPO3. The first is protected by a per-job bearer and supplies only the media skill and a reply tool. The second acknowledges signed API completion reports; the last two serve the fiCompress runner. All four answer with their JSON alone, also when another extension prints something first, such as the byte order mark of a PHP file.
 
 ## Test pages
 

@@ -32,6 +32,11 @@ final readonly class RunnerBridge implements MiddlewareInterface
             || !$this->api->isInstallationToken($auth[1])) {
             return $handler->handle($request);
         }
+        return EndpointResponse::only($this->answer($request, $path));
+    }
+
+    private function answer(ServerRequestInterface $request, string $path): ResponseInterface
+    {
         if ($path === '/api/compress') {
             // php://input reports no size; read at most one byte past the limit and let the import reject it.
             $body = $request->getBody();
