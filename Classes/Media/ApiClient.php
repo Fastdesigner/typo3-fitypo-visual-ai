@@ -148,7 +148,7 @@ final readonly class ApiClient
         }
         $base = 'https://' . $site['host'] . (isset($site['port']) ? ':' . $site['port'] : '');
         $endpoint = $this->endpoint($site['host'], $base);
-        $hint = $svg ? "\nFor a logo, name the logo and the brand. Der graue Hintergrund gehört nicht zum Bild." : '';
+        $hint = $svg ? "\nFor a logo, name the logo and the brand. The grey background is not part of the image." : '';
         return [
             'task' => 'vision', 'service' => 'vision', 'id' => $key,
             'mcp' => ['url' => $endpoint . '/fitypo-media/mcp', 'headers' => ['Authorization' => 'Bearer ' . $key . '.' . $this->analysisProof($key)]],

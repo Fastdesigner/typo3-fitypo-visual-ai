@@ -130,7 +130,7 @@ TEXT;
         $this->recover();
         $runs = [];
         $deadline = microtime(true) + 35;
-        foreach ($this->media->imagePages() as $pageId) {
+        foreach ($this->statistics->openPages() as $pageId) {
             if (count($runs) >= $limit || microtime(true) >= $deadline) {
                 break;
             }

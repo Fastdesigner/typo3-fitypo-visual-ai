@@ -14,7 +14,7 @@ use TYPO3\CMS\Core\Database\ConnectionPool;
 final readonly class Statistics
 {
     /** Image references in visible content elements, as the worker processes them. */
-    private const VISIBLE = 'SELECT r.uid, r.uid_local, r.alternative, f.mime_type, f.size FROM sys_file_reference r'
+    private const VISIBLE = 'SELECT r.uid, r.uid_local, r.alternative, c.pid, f.mime_type, f.size FROM sys_file_reference r'
         . ' JOIN tt_content c ON c.uid = r.uid_foreign JOIN sys_file f ON f.uid = r.uid_local'
         . " WHERE r.tablenames = 'tt_content' AND r.deleted = 0 AND r.hidden = 0 AND c.deleted = 0 AND c.hidden = 0"
         . " AND f.mime_type LIKE 'image/%'";
@@ -87,15 +87,26 @@ final readonly class Statistics
             [Analysis::ATTEMPTS],
         )->fetchOne();
         $pending = max(0, $total - $described - $unavailable);
-        $open = (int)$db->executeQuery(
-            'SELECT COUNT(*) FROM (' . $visible . ') v LEFT JOIN tx_fitypo_analysis a'
+        $open = (int)$db->executeQuery('SELECT COUNT(*) ' . $this->open(), [Analysis::ATTEMPTS])->fetchOne();
+        return compact('total', 'described', 'unavailable', 'pending', 'open');
+    }
+
+    /** Pages with an image whose AI text can be ordered now, in the worker's order. */
+    public function openPages(): array
+    {
+        return array_map('intval', $this->database->getConnectionForTable('sys_file_reference')->executeQuery(
+            'SELECT DISTINCT v.pid ' . $this->open() . ' ORDER BY v.pid', [Analysis::ATTEMPTS],
+        )->fetchFirstColumn());
+    }
+
+    /** Same rules as Analysis::ensure(); its one parameter is Analysis::ATTEMPTS. */
+    private function open(): string
+    {
+        return 'FROM (' . self::VISIBLE . ' AND ' . $this->scope->pageCondition('c.pid') . ') v LEFT JOIN tx_fitypo_analysis a'
             . ' ON a.uid = (SELECT MAX(uid) FROM tx_fitypo_analysis WHERE reference_uid = v.uid)'
             . ' WHERE ' . AnalysisImage::sqlSupports('v.mime_type')
             . " AND (a.uid IS NULL OR a.state = 'queued' OR (a.state = 'skipped' AND v.alternative = '')"
-            . " OR (a.state = 'failed' AND (SELECT COUNT(*) FROM tx_fitypo_analysis f WHERE f.reference_uid = v.uid AND f.state = 'failed') < ?))",
-            [Analysis::ATTEMPTS],
-        )->fetchOne();
-        return compact('total', 'described', 'unavailable', 'pending', 'open');
+            . " OR (a.state = 'failed' AND (SELECT COUNT(*) FROM tx_fitypo_analysis f WHERE f.reference_uid = v.uid AND f.state = 'failed') < ?))";
     }
 
     /** Running totals per calendar day from the first completion until today. */

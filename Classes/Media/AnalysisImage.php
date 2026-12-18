@@ -43,10 +43,10 @@ final class AnalysisImage
                 file_put_contents($target, '');
                 $output = [];
                 $code = 0;
-                CommandUtility::exec($command, $output, $code, 3);
+                $answered = CommandUtility::exec($command, $output, $code, 3) !== false;
                 clearstatcache(true, $target);
                 $size = @getimagesize($target);
-                if ($code === 0 && $size && $size[0] <= 1600 && $size[1] <= 1600 && $size[2] === IMAGETYPE_JPEG) {
+                if ($answered && $code === 0 && $size && $size[0] <= 1600 && $size[1] <= 1600 && $size[2] === IMAGETYPE_JPEG) {
                     $image = (string)file_get_contents($target);
                     // A hard ceiling keeps ten base64 images comfortably below the 24 MB response limit.
                     if (strlen($image) <= 1_000_000) {
