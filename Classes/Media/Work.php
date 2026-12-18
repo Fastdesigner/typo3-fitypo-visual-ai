@@ -12,7 +12,7 @@ use Psr\Http\Message\UriInterface;
  */
 final readonly class Work
 {
-    /** New jobs per contact, so a large site is taken on gradually. */
+    /** New file-size jobs per contact, so a large site is taken on gradually. */
     public const QUEUE_LIMIT = 40;
     /** Analyses started per contact; each finished one starts the next. */
     private const STARTS = 2;
@@ -35,10 +35,15 @@ final readonly class Work
         }
         $this->analysis->applyReady();
         $queued = 0;
+        // The AI texts follow their daily allowance and never hold back the file sizes.
+        $describe = $access['vision'] && $this->analysis->hasRoom();
         foreach ($this->media->imagePages() as $pageId) {
             $page = $this->media->context($pageId, $request);
             if ($page) {
-                $queued += $this->compression->ensure($page) + ($access['vision'] ? $this->analysis->ensure($page) : 0);
+                $queued += $this->compression->ensure($page);
+                if ($describe && $this->analysis->ensure($page) > 0) {
+                    $describe = $this->analysis->hasRoom();
+                }
             }
             if ($queued >= self::QUEUE_LIMIT) {
                 break;

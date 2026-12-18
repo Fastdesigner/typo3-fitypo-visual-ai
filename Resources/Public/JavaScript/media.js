@@ -57,7 +57,10 @@ const refresh = async () => {
             }
         }
         if (statusChart) {
-            statusChart.data = statusData();
+            // The same dataset object stays, so the ring moves on from its current values instead of being drawn anew.
+            const {labels, datasets: [dataset]} = statusData();
+            statusChart.data.labels = labels;
+            Object.assign(statusChart.data.datasets[0], dataset);
             statusChart.update();
         }
         view.dataset.busy = next.dataset.busy;
