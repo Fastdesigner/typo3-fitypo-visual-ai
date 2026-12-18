@@ -1,11 +1,13 @@
 <html xmlns:f="http://typo3.org/ns/TYPO3/CMS/Fluid/ViewHelpers" data-namespace-typo3-fluid="true">
 <section class="fitypo-progress" id="fi-progress" data-busy="{f:if(condition: busy, then: 'yes', else: 'no')}" aria-labelledby="fi-progress-title">
     <header class="fitypo-progress__head">
+        <div class="fitypo-progress__bar">
+            <h1 class="fitypo-progress__title" id="fi-progress-title">Bilder der Website</h1>
+            <f:if condition="!{vision}"><a class="btn btn-default" href="https://fastdesign.de/de/shop#shop-plugins" target="_blank" rel="noopener">Alt-Texte mit fiTypo Visual AI</a></f:if>
+            <f:render partial="Controls/Pages" arguments="{_all}" />
+        </div>
         <span class="fitypo-progress__brand" role="img" aria-label="Fastdesign"></span>
-        <h1 class="fitypo-progress__title" id="fi-progress-title">Bilder der Website</h1>
         <f:if condition="{status} != 'active'"><p class="fitypo-progress__notice" role="status">fiTypo ist gerade nicht erreichbar und arbeitet danach weiter.</p></f:if>
-        <f:if condition="!{vision}"><a class="btn btn-default" href="https://fastdesign.de/de/shop#shop-plugins" target="_blank" rel="noopener">Alt-Texte mit fiTypo Visual AI</a></f:if>
-        <f:render partial="Controls/Pages" arguments="{_all}" />
     </header>
 
     <div class="fitypo-progress__overview" data-charts="{stats.days -> f:format.json()}">

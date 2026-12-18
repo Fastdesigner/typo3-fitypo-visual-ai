@@ -21,33 +21,41 @@
     box-sizing: border-box;
     container-type: inline-size;
     min-block-size: 100dvh;
-    padding: clamp(1rem, 3vw, 2.5rem);
+    padding: clamp(1rem, 2vw, 1.5rem);
     background: var(--fi-ink);
     color: var(--fi-paper);
 }
 
 .fitypo-progress__head {
     display: grid;
-    gap: .9rem;
-    max-inline-size: 48rem;
-    margin-block-end: clamp(1.25rem, 3vw, 2rem);
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: .6rem 1.25rem;
+    margin-block-end: 1rem;
+}
+
+.fitypo-progress__bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .6rem 1.25rem;
 }
 
 .fitypo-progress__brand {
-    display: block;
     inline-size: 6rem;
-    block-size: 1.4rem;
+    block-size: 2rem;
     background: url("../Images/Setup/fastdesign.avif") left center / contain no-repeat;
 }
 
 .fitypo-progress__title {
     margin: 0;
     color: inherit;
-    font: 680 clamp(1.6rem, 3.2vw, 2.4rem)/1.1 "fiTypo Bricolage", system-ui, sans-serif;
+    font: 680 clamp(1.4rem, 2.4vw, 1.8rem)/1.1 "fiTypo Bricolage", system-ui, sans-serif;
     overflow-wrap: anywhere;
 }
 
 .fitypo-progress__notice {
+    grid-column: 1 / -1;
+    margin: 0;
     color: var(--fi-muted);
     font-size: .88rem;
 }
